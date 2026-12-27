@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>InstaDown - Instagram Video, Reels & Photo Downloader</title>
+<meta name="description" content="InstaDown helps you access supported public Instagram videos, reels and photos. Simple online tools with clear privacy and copyright guidance.">
+<meta name="robots" content="index,follow">
+<meta name="keywords" content="Instagram Video Downloader, Instagram Reels Downloader, Instagram Photo Downloader, Download Instagram Reels Online, Free Instagram Downloader">
+<link rel="canonical" href="https://my7618329-ux.github.io/">
+<meta name="theme-color" content="#5635f5">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://orange-unit-7837.mohitstudio750.workers.dev">
+<meta property="og:type" content="website">
+<meta property="og:title" content="InstaDown - Instagram Video, Reels & Photo Downloader">
+<meta property="og:description" content="Download supported public Instagram videos, reels and photos with InstaDown.">
+<meta property="og:url" content="https://my7618329-ux.github.io/">
+<meta property="og:site_name" content="InstaDown">
+<meta property="og:image" content="https://my7618329-ux.github.io/instadown/instadown-og.png">
+<meta property="og:image:alt" content="InstaDown Instagram Downloader">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="InstaDown - Free Instagram Video, Reels & Photo Downloader">
+<meta name="twitter:description" content="Download public Instagram videos, Reels and photos online with InstaDown. Fast, simple and free. No app installation required.">
+<meta name="twitter:image" content="https://my7618329-ux.github.io/instadown/instadown-og.png">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {"@type":"Question","name":"Is InstaDown free?","acceptedAnswer":{"@type":"Answer","text":"Yes. InstaDown is free to use. To keep the service available for everyone, a fair-use limit applies if you make very many requests in a short time."}},
+    {"@type":"Question","name":"Do I need to install an application?","acceptedAnswer":{"@type":"Answer","text":"No application installation is required to use this website."}},
+    {"@type":"Question","name":"Can I download private Instagram content?","acceptedAnswer":{"@type":"Answer","text":"No. InstaDown does not bypass private account settings, login walls or other access controls."}},
+    {"@type":"Question","name":"Why does a link sometimes fail?","acceptedAnswer":{"@type":"Answer","text":"The post may be deleted, expired, restricted, unsupported or temporarily unavailable. The first request can also take 30-60 seconds while the free server wakes up."}},
+    {"@type":"Question","name":"Can I reuse downloaded content?","acceptedAnswer":{"@type":"Answer","text":"Only when you own the content or have permission and the reuse complies with applicable laws and platform terms."}},
+    {"@type":"Question","name":"Is InstaDown affiliated with Instagram?","acceptedAnswer":{"@type":"Answer","text":"No. InstaDown is an independent website and is not affiliated with Instagram or Meta."}}
+  ]
+}
+</script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Arial,sans-serif;color:#202039;background:#f8f8fc;line-height:1.65}
+header{background:#fff;border-bottom:1px solid #eee;position:sticky;top:0;z-index:10}
+nav{max-width:1100px;margin:auto;padding:15px 20px;display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap}
+.logo{font-size:26px;font-weight:800;color:#5635f5;text-decoration:none}
+.navlinks{display:flex;gap:18px;flex-wrap:wrap;align-items:center}
+.navlinks a{color:#333;text-decoration:none;font-size:14px}
+.hero{text-align:center;padding:55px 18px 40px;background:linear-gradient(135deg,#f0edff,#fff)}
+.tag{color:#5635f5;font-weight:bold;font-size:13px;letter-spacing:1px}
+h1{font-size:36px;line-height:1.25;margin:14px auto;max-width:760px}
+.hero>p{max-width:680px;margin:12px auto;color:#68687c}
+.container{max-width:1050px;margin:auto;padding:25px 18px}
+.downloader{max-width:720px;margin:25px auto 0;background:white;padding:24px;border-radius:16px;box-shadow:0 8px 30px #24204b10}
+.tabs{display:flex;overflow-x:auto;scrollbar-width:none;border-bottom:2px solid #e4e1ef;margin:-6px -6px 20px;padding:0 6px}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:1 0 auto;padding:12px 16px;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;background:transparent;cursor:pointer;color:#555;font-weight:600;font-size:15px;white-space:nowrap}
+.tab.active{color:#5635f5;border-bottom-color:#5635f5}
+.tab:focus-visible,button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #b7a8ff;outline-offset:2px}
+.inputrow{display:flex;gap:0}
+.inputrow input{border-radius:9px 0 0 9px;border-right:0}
+.inputrow .paste-btn{border-radius:0;padding:13px 16px}
+.inputrow .clear-btn{border-radius:0 9px 9px 0;padding:13px 14px;background:#e9e5fb;color:#5635f5}
+input{width:100%;min-width:0;padding:15px;border:1px solid #ddd;border-radius:9px;font-size:15px}
+button{border:0;border-radius:9px;background:#5635f5;color:white;padding:13px 20px;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.6;cursor:wait}
+.search{width:100%;margin-top:12px;padding:15px;font-size:16px;letter-spacing:1px}
+#message{text-align:center;color:#68687c;margin-top:14px;font-size:14px;overflow-wrap:anywhere}
+#message.error{color:#b3261e}
+#result{display:none;background:#f3f0ff;padding:18px;border-radius:10px;margin-top:15px}
+#resultTitle,#resultDescription{text-align:center}
+.media-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-top:16px}
+.media-card{background:white;border:1px solid #e5e0fa;border-radius:12px;padding:10px;text-align:center;min-width:0}
+.media-card img,.media-card video{width:100%;max-height:360px;object-fit:contain;border-radius:8px;background:#eee}
+.media-card a{display:block;text-decoration:none;background:#5635f5;color:white;padding:10px;border-radius:8px;font-weight:bold;margin-top:9px}
+.section-title{text-align:center;font-size:27px;margin:15px 0 8px}
+.subtitle{text-align:center;color:#777;margin-bottom:25px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:17px}
+.card,.guide,.faq{background:white;border:1px solid #eee;border-radius:13px;padding:22px}
+.card h3,.guide h2,.faq h3{color:#34256d;margin-bottom:8px}
+.card p,.faq p,.guide p{font-size:14px;color:#68687c}
+.card a{color:#5635f5;font-weight:bold;text-decoration:none}
+.guide{margin-top:22px}
+.guide p{margin:10px 0}
+.faq{margin-top:12px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+footer{background:#201b39;color:#fff;margin-top:45px;padding:38px 20px;text-align:center}
+.footer-inner{max-width:1050px;margin:auto}
+.footer-links{display:flex;flex-wrap:wrap;justify-content:center;gap:18px;margin:20px 0}
+.footer-links a{color:#ddd;text-decoration:none;font-size:14px}
+footer p{color:#c6c2d4;font-size:13px}
+@media(max-width:650px){
+ nav{justify-content:center;padding:10px 12px}.logo{font-size:23px}.navlinks{width:100%;justify-content:center;gap:8px 13px}.navlinks a{font-size:12px}
+ h1{font-size:28px}
+ .downloader{padding:16px}
+ .tab{font-size:14px;padding:11px 12px}
+}
+</style>
+</head>
+<body>
+<header><nav>
+<a class="logo" href="index.html">InstaDown</a>
+<div class="navlinks">
+<a href="#tools">Tools</a><a href="#guide">How to Use</a><a href="#faq">FAQ</a><a href="guides.html">Guides</a><a href="about.html">About</a><a href="contact.html">Contact</a>
+</div>
+</nav></header>
+
+<section class="hero">
+<div class="tag">SIMPLE • ONLINE • MOBILE FRIENDLY</div>
+<h1>Instagram Video, Reels &amp; Photo Downloader</h1>
+<p>Use InstaDown to process supported public Instagram post and Reel links. No app installation is needed. Private content and access restrictions are never bypassed.</p>
+<div class="downloader" id="tools">
+<div class="tabs" role="group" aria-label="Choose a downloader tool">
+<button type="button" class="tab active" data-tool="video" aria-pressed="true" onclick="changeTab('video',this)">▶ Video</button>
+<button type="button" class="tab" data-tool="reels" aria-pressed="false" onclick="changeTab('reels',this)">◉ Reels</button>
+<button type="button" class="tab" data-tool="photo" aria-pressed="false" onclick="changeTab('photo',this)">▣ Photo</button>
+</div>
+<h2 id="toolTitle" style="text-align:center;margin-bottom:15px">Instagram Video Downloader</h2>
+<div class="inputrow">
+<label class="sr-only" for="url" id="urlLabel">Public Instagram video link</label>
+<input id="url" type="text" inputmode="url" placeholder="Paste public Instagram video link here" autocomplete="off" aria-describedby="message">
+<button type="button" class="paste-btn" onclick="pasteLink()">Paste</button>
+<button type="button" class="clear-btn" aria-label="Clear input" onclick="clearInput()">✕</button>
+</div>
+<button class="search" id="searchButton" type="button" onclick="searchLink()">SEARCH</button>
+<p id="message" role="status" aria-live="polite">Paste a supported public Instagram link to get started.</p>
+<div id="result">
+<h3 id="resultTitle"></h3>
+<p id="resultDescription"></p>
+<div id="mediaGrid" class="media-grid"></div>
+</div>
+</div>
+</section>
+
+<section class="container">
+<h2 class="section-title">Explore InstaDown Tools</h2>
+<p class="subtitle">Choose the right tool for the public Instagram content you want to process.</p>
+<div class="cards">
+<div class="card"><h3>Video Downloader</h3><p>Process supported public Instagram video post links and download available video files.</p><p><a href="instagram-video-downloader.html">Open Video Downloader →</a></p></div>
+<div class="card"><h3>Reels Downloader</h3><p>Find supported public Reels media and open the available video download.</p><p><a href="instagram-reels-downloader.html">Open Reels Downloader →</a></p></div>
+<div class="card"><h3>Photo Downloader</h3><p>Preview public Instagram photos, including supported multi-photo carousel posts.</p><p><a href="instagram-photo-downloader.html">Open Photo Downloader →</a></p></div>
+</div>
+<div class="guide" id="guide">
+<h2>How to Use InstaDown</h2>
+<p><b>Step 1:</b> Open Instagram and find the public content you are allowed to use.</p>
+<p><b>Step 2:</b> Use Instagram's share option to copy its link.</p>
+<p><b>Step 3:</b> Select the matching tool above and paste the link.</p>
+<p><b>Step 4:</b> Tap Search and wait while the supported media is retrieved. The first request can take 30–60 seconds while the free server wakes up.</p>
+<p><b>Step 5:</b> Preview the returned item and use its download button if available.</p>
+</div>
+<div class="guide">
+<h2>Privacy, Copyright &amp; Responsible Use</h2>
+<p>InstaDown is an independent utility and is not affiliated with Instagram or Meta. It does not provide access to private accounts, Close Friends content, login-protected material or content blocked by access controls.</p>
+<p>Public availability does not automatically grant permission to copy, redistribute or commercially reuse someone else's content. Download or reuse only content you own or have permission to use, and follow Instagram's terms and applicable copyright laws.</p>
+<p>Instagram media links can expire or become unavailable. Some public links may not be supported at all times.</p>
+</div>
+<div class="guide">
+<h2>How to Download Instagram Videos</h2>
+<p>InstaDown provides a simple way to process supported public Instagram video links. You do not need to install additional software.</p>
+<p><b>Step 1:</b> Open the public Instagram video post you want to access.</p>
+<p><b>Step 2:</b> Copy the post link using Instagram's share option.</p>
+<p><b>Step 3:</b> Open InstaDown and select the Video tab.</p>
+<p><b>Step 4:</b> Paste the copied link and tap Search.</p>
+<p><b>Step 5:</b> If the video is supported, preview it and tap Download.</p>
+<p>Only download content you own or have permission to use. <a href="instagram-video-downloader.html">Read the full video guide</a>.</p>
+</div>
+<div class="guide">
+<h2>How to Download Instagram Reels</h2>
+<p>Instagram Reels are short-form videos. InstaDown can process supported public Reel links when the media is available.</p>
+<p><b>Step 1:</b> Open the public Reel on Instagram.</p>
+<p><b>Step 2:</b> Copy its link using the share option.</p>
+<p><b>Step 3:</b> Select the Reels tab on InstaDown.</p>
+<p><b>Step 4:</b> Paste the Reel link and tap Search.</p>
+<p><b>Step 5:</b> Preview the returned video and use the Download button.</p>
+<p>Some Reels may not be available because of restrictions or temporary service limitations. <a href="instagram-reels-downloader.html">Read the full Reels guide</a>.</p>
+</div>
+<div class="guide">
+<h2>How to Download Instagram Photos</h2>
+<p>InstaDown supports processing certain public Instagram photo posts. Supported carousel posts may contain more than one photo.</p>
+<p><b>Step 1:</b> Open the public Instagram photo post.</p>
+<p><b>Step 2:</b> Copy the post link.</p>
+<p><b>Step 3:</b> Select the Photo tab on InstaDown.</p>
+<p><b>Step 4:</b> Paste the link and tap Search.</p>
+<p><b>Step 5:</b> If supported, preview the photo and tap Download.</p>
+<p>Not every photo or carousel is guaranteed to be available. <a href="instagram-photo-downloader.html">Read the full photo guide</a>.</p>
+</div>
+<div class="guide">
+<h2>Common Download Problems and Solutions</h2>
+<p><b>Invalid Instagram URL:</b> Check that you copied the complete Instagram post or Reel link, and that the selected tab matches the link type.</p>
+<p><b>First request is slow:</b> Large videos can take a little time. Please wait instead of tapping Search again.</p>
+<p><b>Media not found:</b> The post may be deleted, restricted, unsupported or temporarily unavailable.</p>
+<p><b>Download does not start:</b> Check your internet connection and try again. You can also check your browser's download list.</p>
+<p><b>Preview is not loading:</b> Wait a moment and try again. Some media links expire or cannot be previewed.</p>
+<p><b>Multiple photos:</b> Some carousel posts may be returned as a ZIP file containing multiple media items.</p>
+<p><b>Too many requests:</b> A fair-use limit applies. Wait a few minutes and try again.</p>
+</div>
+
+<h2 class="section-title" style="margin-top:35px">Helpful Guides</h2>
+<p class="subtitle">Original guides written by the InstaDown team to help you use these tools safely and legally.</p>
+<div class="cards">
+<div class="card"><h3>Save Your Own Reels &amp; Photos</h3><p>A step-by-step guide for creators who want a backup copy of their own Instagram posts, plus tips for keeping originals safe.</p><p><a href="guide-save-your-own-content.html">Read the guide →</a></p></div>
+<div class="card"><h3>Copyright &amp; Responsible Use</h3><p>What "public" really means, when downloading is okay, when it is not, and how to respect other creators' work.</p><p><a href="guide-copyright-responsible-use.html">Read the guide →</a></p></div>
+<div class="card"><h3>Help &amp; Troubleshooting</h3><p>Link not working? Slow first search? ZIP files, private accounts and other common questions answered in plain language.</p><p><a href="guide-help-faq.html">Read the guide →</a></p></div>
+</div>
+
+<h2 class="section-title" id="faq" style="margin-top:35px">Frequently Asked Questions</h2>
+<div class="faq"><h3>Is InstaDown free?</h3><p>Yes. InstaDown is free to use. To keep the service available for everyone, a fair-use limit applies if you make very many requests in a short time.</p></div>
+<div class="faq"><h3>Do I need to install an application?</h3><p>No application installation is required to use this website.</p></div>
+<div class="faq"><h3>Can I download private Instagram content?</h3><p>No. InstaDown does not bypass private account settings, login walls or other access controls.</p></div>
+<div class="faq"><h3>Why does a link sometimes fail?</h3><p>The post may be deleted, expired, restricted, unsupported or temporarily unavailable. The first request can also take 30–60 seconds while the free server wakes up.</p></div>
+<div class="faq"><h3>Can I reuse downloaded content?</h3><p>Only when you own the content or have permission and the reuse complies with applicable laws and platform terms.</p></div>
+<div class="faq"><h3>Is InstaDown affiliated with Instagram?</h3><p>No. InstaDown is an independent website and is not affiliated with Instagram or Meta.</p></div>
+</section>
+
+<footer>
+  <div class="footer-inner">
+    <a href="index.html" style="color:white;font-size:23px;font-weight:bold;text-decoration:none;">InstaDown</a>
+    <p style="margin:10px 0;">Simple online tools for responsible content use.</p>
+    <div class="footer-links">
+      <a href="index.html">Home</a>
+      <a href="instagram-reels-downloader.html">Reels Downloader</a>
+      <a href="instagram-video-downloader.html">Video Downloader</a>
+      <a href="instagram-photo-downloader.html">Photo Downloader</a>
+      <a href="guides.html">Guides</a>
+      <a href="about.html">About Us</a>
+      <a href="privacy.html">Privacy Policy</a>
+      <a href="terms.html">Terms &amp; Conditions</a>
+      <a href="contact.html">Contact Us</a>
+      <a href="disclaimer.html">Disclaimer</a>
+    </div>
+    <p>© 2026 InstaDown. All rights reserved.</p>
+  </div>
+</footer>
+
+<script>
+"use strict";
+const BACKEND_URL = "https://orange-unit-7837.mohitstudio750.workers.dev/instagram/download";
+const REQUEST_TIMEOUT_MS = 120000;
+const MAX_ATTEMPTS = 3; // 1 try + 2 automatic retries on temporary 502 errors
+const RETRY_DELAYS_MS = [2000, 4000];
+const TOOLS = {
+  video: {title: "Instagram Video Downloader", label: "Public Instagram video link", placeholder: "Paste public Instagram video link here", hint: "Paste a supported public Instagram video link to get started."},
+  reels: {title: "Instagram Reels Downloader", label: "Public Instagram Reel link", placeholder: "Paste public Instagram Reel link here", hint: "Paste a supported public Instagram Reel link to get started."},
+  photo: {title: "Instagram Photo Downloader", label: "Public Instagram photo link", placeholder: "Paste public Instagram photo link here", hint: "Paste a supported public Instagram photo link to get started."}
+};
+let selected = "video";
+let currentObjectUrl = null;
+
+function setMessage(text, isError) {
+  const message = document.getElementById("message");
+  message.textContent = text;
+  message.classList.toggle("error", Boolean(isError));
+}
+
+function clearResults() {
+  document.getElementById("result").style.display = "none";
+  document.getElementById("mediaGrid").innerHTML = "";
+  if (currentObjectUrl) {
+    URL.revokeObjectURL(currentObjectUrl);
+    currentObjectUrl = null;
+  }
+}
+
+function changeTab(tool, button) {
+  if (!TOOLS[tool]) return;
+  selected = tool;
+  document.getElementById("toolTitle").textContent = TOOLS[tool].title;
+  document.getElementById("urlLabel").textContent = TOOLS[tool].label;
+  document.getElementById("url").placeholder = TOOLS[tool].placeholder;
+  document.querySelectorAll(".tab").forEach(function (t) {
+    const active = t === button;
+    t.classList.toggle("active", active);
+    t.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+  clearResults();
+  setMessage(TOOLS[tool].hint, false);
+}
+
+async function pasteLink() {
+  try {
+    const text = await navigator.clipboard.readText();
+    if (text) {
+      document.getElementById("url").value = text.trim();
+      setMessage("Link pasted. Now tap Search.", false);
+    } else {
+      setMessage("Clipboard is empty. Please paste the link manually.", true);
+    }
+  } catch (e) {
+    setMessage("Clipboard access unavailable. Please paste the link manually.", true);
+  }
+}
+
+function clearInput() {
+  document.getElementById("url").value = "";
+  clearResults();
+  setMessage(TOOLS[selected].hint, false);
+  document.getElementById("url").focus();
+}
+
+// Returns {url} to send to the backend, or {error} with a clear message.
+function parseInput(rawValue, tool) {
+  const value = (rawValue || "").trim();
+  if (!value) {
+    return {error: "Please paste an Instagram link first."};
+  }
+
+  let u;
+  try {
+    u = new URL(value);
+  } catch (e) {
+    return {error: "That does not look like a complete link. Please copy the full Instagram link and paste it here."};
+  }
+
+  const hosts = ["instagram.com", "www.instagram.com", "m.instagram.com"];
+  if (u.protocol !== "https:" || !hosts.includes(u.hostname.toLowerCase())) {
+    return {error: "Please enter a valid Instagram link starting with https://www.instagram.com/"};
+  }
+
+  const parts = u.pathname.split("/").filter(Boolean);
+  const kind = parts.length ? parts[0].toLowerCase() : "";
+  const isReel = kind === "reel" || kind === "reels";
+  const isPost = kind === "p" || kind === "tv";
+
+  if (tool === "reels") {
+    if (isPost) {
+      return {error: "That looks like a post link, not a Reel. Please select the Video or Photo tab, or paste a Reel link."};
+    }
+    if (!isReel || parts.length < 2) {
+      return {error: "Please paste a valid public Reel link like https://www.instagram.com/reel/XXXX/"};
+    }
+    return {url: value};
+  }
+
+  // video / photo tabs accept post links; a Reel link belongs on the Reels tab.
+  if (isReel) {
+    return {error: "That is a Reel link. Please select the Reels tab above and search again."};
+  }
+  if (!isPost || parts.length < 2) {
+    return {error: "Please paste a valid public Instagram post link like https://www.instagram.com/p/XXXX/"};
+  }
+  return {url: value};
+}
+
+async function searchLink() {
+  const input = document.getElementById("url");
+  const button = document.getElementById("searchButton");
+  const parsed = parseInput(input.value, selected);
+
+  clearResults();
+  if (parsed.error) {
+    setMessage(parsed.error, true);
+    input.focus();
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = "SEARCHING...";
+  const startedAt = Date.now();
+  let retrying = false;
+  setMessage("Getting media preview. Please wait...", false);
+  const ticker = setInterval(function () {
+    if (retrying) return; // keep the "trying again" message visible
+    const seconds = Math.floor((Date.now() - startedAt) / 1000);
+    if (seconds >= 45) {
+      setMessage("Still working (" + seconds + "s). Large files can take a little longer — please keep this page open.", false);
+    } else if (seconds >= 8) {
+      setMessage("Getting your media (" + seconds + "s) — please wait.", false);
+    }
+  }, 1000);
+
+  try {
+    // Instagram sometimes answers with a temporary login wall (HTTP 502
+    // login_required / upstream error) and the same link works moments
+    // later, so retry those automatically. Private (403), invalid (400),
+    // not found (404), type mismatch (422) and rate limit (429) are final
+    // answers and are shown immediately without retrying.
+    let response = null;
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+      const controller = new AbortController();
+      const timeout = setTimeout(function () { controller.abort(); }, REQUEST_TIMEOUT_MS);
+      try {
+        response = await fetch(BACKEND_URL, {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({url: parsed.url, type: selected}),
+          signal: controller.signal
+        });
+      } finally {
+        clearTimeout(timeout);
+      }
+
+      if (response.ok) break;
+
+      let error = {};
+      try { error = await response.json(); } catch (e) { /* non-JSON error */ }
+      const retryable = response.status === 502;
+      if (!retryable || attempt === MAX_ATTEMPTS) {
+        if (response.status === 429) {
+          throw new Error(error.message || "Too many requests. Please wait a few minutes and try again.");
+        }
+        throw new Error(error.message || "Media could not be retrieved. Please check the link and try again.");
+      }
+
+      retrying = true;
+      setMessage("Instagram is busy right now — trying again automatically (attempt " +
+        (attempt + 1) + " of " + MAX_ATTEMPTS + ")...", false);
+      await new Promise(function (resolve) {
+        setTimeout(resolve, RETRY_DELAYS_MS[attempt - 1] || 4000);
+      });
+      retrying = false;
+    }
+
+    const blob = await response.blob();
+    if (!blob.size) {
+      throw new Error("The server returned an empty file. Please try again.");
+    }
+    const disposition = response.headers.get("Content-Disposition") || "";
+    const match = disposition.match(/filename="?([^"]+)"?/i);
+    let fileName = match ? match[1] : "InstaDown_Media";
+    const contentType = (blob.type || response.headers.get("Content-Type") || "").toLowerCase();
+    const isZip = contentType.includes("zip") || /\.zip$/i.test(fileName);
+    const isVideo = !isZip && (contentType.startsWith("video/") || /\.mp4$/i.test(fileName) || selected === "reels" || selected === "video");
+    if (!/\.(mp4|jpg|jpeg|png|webp|zip)$/i.test(fileName)) {
+      fileName += isZip ? ".zip" : isVideo ? ".mp4" : ".jpg";
+    }
+
+    currentObjectUrl = URL.createObjectURL(blob);
+    const grid = document.getElementById("mediaGrid");
+    const card = document.createElement("div");
+    card.className = "media-card";
+
+    if (isZip) {
+      const note = document.createElement("p");
+      note.textContent = "Multiple media files are ready. Download the ZIP file below.";
+      card.appendChild(note);
+    } else {
+      const media = document.createElement(isVideo ? "video" : "img");
+      media.src = currentObjectUrl;
+      if (isVideo) {
+        media.controls = true;
+        media.playsInline = true;
+      } else {
+        media.alt = "Instagram media preview";
+      }
+      card.appendChild(media);
+    }
+
+    const downloadButton = document.createElement("a");
+    downloadButton.href = currentObjectUrl;
+    downloadButton.download = fileName;
+    downloadButton.textContent = isZip ? "Download ZIP" : isVideo ? "Download Video" : "Download Photo";
+    card.appendChild(downloadButton);
+    grid.appendChild(card);
+
+    document.getElementById("resultTitle").textContent = "Media Ready";
+    document.getElementById("resultDescription").textContent =
+      "Preview your media below. Tap Download when you are ready.";
+    document.getElementById("result").style.display = "block";
+    setMessage("Preview ready!", false);
+  } catch (error) {
+    if (error && error.name === "AbortError") {
+      setMessage("This is taking too long and timed out. The server may be busy — please try again in a minute.", true);
+    } else if (error instanceof TypeError) {
+      setMessage("Could not reach the server. Please check your internet connection and try again.", true);
+    } else {
+      setMessage((error && error.message) || "Download failed. Please try again.", true);
+    }
+  } finally {
+    clearInterval(ticker);
+    button.disabled = false;
+    button.textContent = "SEARCH";
+  }
+}
+
+document.getElementById("url").addEventListener("keydown", function (event) {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    searchLink();
+  }
+});
+
+// Preselect a tool when arriving from a tool page, e.g. index.html?tool=reels
+(function () {
+  const tool = new URLSearchParams(window.location.search).get("tool");
+  if (tool && TOOLS[tool]) {
+    const button = document.querySelector('.tab[data-tool="' + tool + '"]');
+    if (button) changeTab(tool, button);
+  }
+})();
+</script>
+</body>
+</html>
