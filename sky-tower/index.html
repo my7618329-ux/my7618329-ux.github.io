@@ -25,9 +25,16 @@
       <span id="hud-target-label">0 / 10</span>
     </div>
     <div id="hud-combo" class="hidden">🔥 COMBO ×<span id="hud-combo-n">2</span></div>
+    <div id="hud-mode-info" class="hidden"></div>
+    <div id="hud-wind" class="hidden">💨 Wind</div>
+    <div id="power-bar"></div>
+    <button id="btn-hide-hud" class="icon-btn" aria-label="Hide HUD">👁️</button>
     <div id="hud-hint">Tap / Click / Space to drop the block!</div>
   </div>
   <div id="toast" class="hidden"></div>
+  <div id="level-banner" class="hidden"></div>
+  <div id="season-banner" class="hidden"></div>
+  <div id="tutorial" class="hidden"><div id="tutorial-text"></div><button id="btn-tutorial-next" class="btn btn-play">Next ▶</button></div>
   <div id="coin-fly-layer"></div>
 
   <!-- Loading -->
@@ -61,6 +68,14 @@
       <button id="btn-leaderboard" class="btn btn-menu">🏆<span>Scores</span></button>
       <button id="btn-settings" class="btn btn-menu">⚙️<span>Settings</span></button>
       <button id="btn-help" class="btn btn-menu">❓<span>Help</span></button>
+      <button id="btn-modes" class="btn btn-menu">🎮<span>Modes</span></button>
+      <button id="btn-powerups" class="btn btn-menu">⚡<span>Power-Ups</span></button>
+      <button id="btn-stats" class="btn btn-menu">📊<span>Stats</span></button>
+      <button id="btn-achievements" class="btn btn-menu">🏅<span>Badges</span></button>
+      <button id="btn-profile" class="btn btn-menu">👤<span>Profile</span></button>
+      <button id="btn-practice" class="btn btn-menu">🏋️<span>Practice</span></button>
+      <button id="btn-photo" class="btn btn-menu">📸<span>Photo</span></button>
+      <button id="btn-replay" class="btn btn-menu">🎬<span>Replay</span></button>
     </div>
     <p class="muted small">Tap to drop blocks • Perfect drops grow your tower!</p>
   </section>
@@ -138,6 +153,11 @@
           <button class="quality-btn" data-quality="low">Low</button>
           <button class="quality-btn" data-quality="high">High</button>
         </span></div>
+      <div class="setting-row"><span>✋ Left-handed</span><button id="set-lefthand" class="toggle">OFF</button></div>
+      <div class="setting-row"><span>🎚️ Sensitivity</span><span class="quality-group"><button class="sens-btn quality-btn" data-sens="0.8">Slow</button><button class="sens-btn quality-btn" data-sens="1">Normal</button><button class="sens-btn quality-btn" data-sens="1.2">Fast</button></span></div>
+      <div class="setting-row"><span>🌿 Reduced Motion</span><button id="set-reduced" class="toggle">OFF</button></div>
+      <div class="setting-row"><span>🔆 High Contrast</span><button id="set-contrast" class="toggle">OFF</button></div>
+      <div class="setting-row"><span>🔤 Large Text</span><button id="set-largetext" class="toggle">OFF</button></div>
       <button id="btn-reset" class="btn btn-danger">Reset Progress</button>
       <button class="btn btn-back" data-back>← Back</button>
     </div>
@@ -160,6 +180,13 @@
     </div>
   </section>
 
+
+  <section id="screen-modes" class="screen panel-screen hidden"><div class="panel"><h2>🎮 Game Modes</h2><div id="mode-list"></div><button class="btn btn-back" data-back>← Back</button></div></section>
+  <section id="screen-powerups" class="screen panel-screen hidden"><div class="panel"><h2>⚡ Power-Ups</h2><p class="muted">Coins: 🪙 <span id="power-coins">0</span> · Tickets: 🎟️ <span id="power-tickets">0</span></p><div id="power-list"></div><button class="btn btn-back" data-back>← Back</button></div></section>
+  <section id="screen-stats" class="screen panel-screen hidden"><div class="panel"><h2>📊 Statistics</h2><div id="stats-grid" class="stat-grid"></div><h3>🏆 Records History</h3><div id="records-list"></div><button class="btn btn-back" data-back>← Back</button></div></section>
+  <section id="screen-achievements" class="screen panel-screen hidden"><div class="panel"><h2>🏅 Achievements</h2><div id="ach-list"></div><button class="btn btn-back" data-back>← Back</button></div></section>
+  <section id="screen-profile" class="screen panel-screen hidden"><div class="panel"><h2>👤 Player Profile</h2><div id="avatar-picker"></div><div id="profile-stats"></div><button class="btn btn-back" data-back>← Back</button></div></section>
+  <section id="screen-preview" class="screen panel-screen hidden"><div class="panel small-panel"><h2 id="preview-title">Level 1</h2><div id="preview-body"></div><button id="btn-preview-start" class="btn btn-play">▶ Start</button><button id="btn-preview-back" class="btn btn-back">← Back</button></div></section>
   <!-- Pause -->
   <section id="screen-pause" class="screen panel-screen hidden">
     <div class="panel small-panel">
