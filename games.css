@@ -1,0 +1,151 @@
+/* Mohit Games — shared game-portal stylesheet
+   Dark navy/purple/gold theme matching Trap Master menu. No external requests. */
+:root{
+  --bg:#0d1030; --bg2:#171b4d; --panel:#1d2160; --panel2:#262b73;
+  --ink:#ffffff; --muted:#c7c9f2; --gold:#ffc93c; --gold2:#ff9f1a;
+  --green:#2ecc71; --green2:#1fa855; --blue:#3d9bff; --purple:#9b59ff;
+  --red:#ff5a5a; --radius:18px; --shadow:0 10px 30px rgba(0,0,0,.45);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+  background:linear-gradient(180deg,var(--bg) 0%,var(--bg2) 55%,var(--bg) 100%);
+  color:var(--ink);line-height:1.55;min-height:100vh}
+a{color:var(--gold)}
+img{max-width:100%;height:auto;display:block}
+.wrap{max-width:1180px;margin:0 auto;padding:0 16px}
+
+/* Header / nav */
+.site-header{position:sticky;top:0;z-index:50;background:rgba(13,16,48,.92);
+  backdrop-filter:blur(6px);border-bottom:2px solid rgba(255,201,60,.35)}
+.header-in{display:flex;align-items:center;gap:16px;padding:12px 0;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);
+  font-weight:900;font-size:1.45rem;letter-spacing:.5px}
+.logo-mark{width:40px;height:40px;border-radius:12px;flex:0 0 auto;
+  background:linear-gradient(145deg,var(--gold),var(--gold2));
+  display:flex;align-items:center;justify-content:center;color:#5b3400;
+  font-weight:900;font-size:1.25rem;box-shadow:var(--shadow)}
+.logo span{color:var(--gold)}
+.main-nav{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.main-nav a{color:var(--ink);text-decoration:none;font-weight:700;
+  padding:10px 16px;border-radius:999px;background:var(--panel)}
+.main-nav a:hover,.main-nav a:focus{background:var(--panel2);color:var(--gold)}
+
+/* Hero */
+.hero{text-align:center;padding:52px 0 34px}
+.hero h1{font-size:clamp(2.2rem,6vw,3.8rem);margin:0 0 10px;line-height:1.1;
+  text-shadow:0 4px 0 rgba(0,0,0,.35)}
+.hero h1 .gold{color:var(--gold)}
+.hero p{color:var(--muted);font-size:clamp(1rem,2.5vw,1.25rem);max-width:720px;margin:0 auto 24px}
+.btn{display:inline-block;text-decoration:none;font-weight:900;border:0;cursor:pointer;
+  padding:16px 34px;border-radius:999px;font-size:1.1rem;color:#fff;
+  background:linear-gradient(180deg,var(--green),var(--green2));
+  box-shadow:0 6px 0 #146c36,var(--shadow);transition:transform .12s}
+.btn:hover,.btn:focus{transform:translateY(-2px)}
+.btn:active{transform:translateY(3px);box-shadow:0 2px 0 #146c36}
+.btn-gold{background:linear-gradient(180deg,var(--gold),var(--gold2));color:#5b3400;
+  box-shadow:0 6px 0 #b96f00,var(--shadow)}
+.btn-blue{background:linear-gradient(180deg,var(--blue),#1f74d6);
+  box-shadow:0 6px 0 #14508f,var(--shadow)}
+
+/* Sections */
+section{padding:30px 0}
+.section-title{font-size:clamp(1.5rem,4vw,2.1rem);margin:0 0 8px}
+.section-sub{color:var(--muted);margin:0 0 22px;max-width:760px}
+.panel{background:linear-gradient(180deg,var(--panel),var(--bg2));
+  border:1px solid rgba(255,255,255,.12);border-radius:var(--radius);
+  padding:26px;box-shadow:var(--shadow)}
+.panel p{color:var(--muted)}
+
+/* Game cards */
+.games-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:22px}
+.game-card{background:linear-gradient(180deg,var(--panel),var(--bg2));
+  border:1px solid rgba(255,255,255,.12);border-radius:var(--radius);
+  overflow:hidden;box-shadow:var(--shadow);display:flex;flex-direction:column}
+.game-card .cover{aspect-ratio:16/9;position:relative;overflow:hidden}
+.game-card .cover img{width:100%;height:100%;object-fit:cover}
+.cover-art{width:100%;height:100%;display:flex;align-items:center;justify-content:center;
+  font-weight:900;font-size:1.6rem;text-align:center;padding:16px;color:#fff;
+  text-shadow:0 3px 0 rgba(0,0,0,.4)}
+.cover-soon{background:linear-gradient(140deg,#3a3f8f,#6a3fb5 60%,#b53f8f)}
+.cover-soon2{background:linear-gradient(140deg,#0f5e6b,#1f9b8f 60%,#2ecc71)}
+.badge{position:absolute;top:12px;left:12px;background:var(--green);color:#fff;
+  font-weight:900;font-size:.8rem;padding:5px 12px;border-radius:999px;
+  box-shadow:var(--shadow)}
+.badge-soon{background:var(--gold);color:#5b3400}
+.game-card .body{padding:20px;display:flex;flex-direction:column;gap:10px;flex:1}
+.game-card h3{margin:0;font-size:1.35rem}
+.game-card p{margin:0;color:var(--muted);flex:1}
+.tags{display:flex;gap:8px;flex-wrap:wrap}
+.tag{background:rgba(255,201,60,.16);color:var(--gold);font-weight:700;
+  font-size:.82rem;padding:4px 11px;border-radius:999px}
+.play-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.play-row .btn{padding:13px 28px;font-size:1rem}
+.soon-note{color:var(--muted);font-weight:700}
+
+/* Game page */
+.game-frame-wrap{background:#000;border-radius:var(--radius);overflow:hidden;
+  box-shadow:var(--shadow);border:2px solid rgba(255,201,60,.4)}
+.game-frame{position:relative;width:100%;aspect-ratio:16/9}
+.game-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.frame-bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;
+  padding:14px 0 4px}
+.frame-bar .hint{color:var(--muted);font-size:.95rem}
+.two-col{display:grid;grid-template-columns:2fr 1fr;gap:22px;align-items:start}
+@media (max-width:860px){.two-col{grid-template-columns:1fr}}
+.feature-list{margin:0;padding-left:20px;color:var(--muted)}
+.feature-list li{margin:7px 0}
+.feature-list strong{color:var(--ink)}
+.worlds{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
+.world{border-radius:14px;padding:18px;font-weight:800;text-align:center;
+  box-shadow:var(--shadow);text-shadow:0 2px 0 rgba(0,0,0,.35)}
+.world small{display:block;font-weight:600;opacity:.92;margin-top:4px}
+.w-forest{background:linear-gradient(150deg,#1e8f4e,#145c32)}
+.w-lava{background:linear-gradient(150deg,#e2541e,#8f1e1e)}
+.w-frozen{background:linear-gradient(150deg,#3d9bff,#1f5fa8)}
+.w-castle{background:linear-gradient(150deg,#5b3fb5,#2c1e63)}
+.w-sky{background:linear-gradient(150deg,#ff9f1a,#d6459b)}
+.controls-table{width:100%;border-collapse:collapse}
+.controls-table th,.controls-table td{padding:11px 12px;text-align:left;
+  border-bottom:1px solid rgba(255,255,255,.12)}
+.controls-table th{color:var(--gold)}
+.controls-table td{color:var(--muted)}
+kbd{background:#0d1030;border:1px solid rgba(255,255,255,.35);
+  border-bottom-width:3px;border-radius:7px;padding:2px 9px;
+  font-family:inherit;font-weight:800;color:var(--ink)}
+.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px}
+.shots figure{margin:0}
+.shots img{border-radius:14px;box-shadow:var(--shadow);width:100%}
+.shots figcaption{color:var(--muted);text-align:center;padding:9px 4px 0;font-weight:600}
+.faq details{background:linear-gradient(180deg,var(--panel),var(--bg2));
+  border:1px solid rgba(255,255,255,.12);border-radius:14px;
+  padding:16px 20px;margin:0 0 12px}
+.faq summary{font-weight:900;cursor:pointer;font-size:1.05rem}
+.faq p{color:var(--muted);margin:10px 0 2px}
+
+/* Ad slots — empty placeholders, collapse gracefully until ad code is added */
+.ad-slot{margin:22px auto;max-width:970px;min-height:0;text-align:center}
+.ad-slot .ad-label{display:block;font-size:.72rem;letter-spacing:2px;
+  text-transform:uppercase;color:rgba(199,201,242,.55);margin-bottom:6px}
+.ad-slot .ad-box{border:1.5px dashed rgba(255,255,255,.22);border-radius:12px;
+  min-height:90px;display:flex;align-items:center;justify-content:center;
+  color:rgba(199,201,242,.6);font-weight:700;background:rgba(255,255,255,.03)}
+.ad-slot-side{max-width:336px}
+
+/* Footer */
+.site-footer{margin-top:44px;border-top:2px solid rgba(255,201,60,.35);
+  background:rgba(13,16,48,.85);padding:30px 0 38px;text-align:center}
+.site-footer .foot-logo{font-weight:900;font-size:1.25rem;margin-bottom:8px}
+.site-footer .foot-logo span{color:var(--gold)}
+.site-footer p{color:var(--muted);margin:6px 0}
+.foot-links{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:14px 0}
+.foot-links a{color:var(--ink);text-decoration:none;font-weight:700;
+  padding:9px 16px;border-radius:999px;background:var(--panel)}
+.foot-links a:hover,.foot-links a:focus{color:var(--gold);background:var(--panel2)}
+
+@media (max-width:560px){
+  .hero{padding:36px 0 22px}
+  .main-nav{margin-left:0}
+  .btn{padding:15px 26px}
+  .panel{padding:20px}
+}
