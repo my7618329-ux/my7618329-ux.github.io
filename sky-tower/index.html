@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Sky Tower Builder — Build Higher, Score Higher!</title>
+<meta name="description" content="Sky Tower Builder is a colourful 3D tower stacking game. Tap to place moving building blocks, build the tallest skyscraper across 5 worlds, 50 levels and 15 skins. Free to play on mobile and desktop.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="world-sky">
+<div id="game-wrap">
+  <canvas id="game-canvas"></canvas>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div id="hud-top">
+      <div class="hud-pill" id="hud-score-pill">⭐ <span id="hud-score">0</span></div>
+      <div class="hud-pill" id="hud-height-pill">🏢 <span id="hud-height">0</span></div>
+      <div class="hud-pill gold" id="hud-coin-pill">🪙 <span id="hud-coins">0</span></div>
+      <button id="btn-pause" class="icon-btn" aria-label="Pause">⏸</button>
+    </div>
+    <div id="hud-level">
+      <span id="hud-level-label">Level 1</span>
+      <div id="hud-progress"><div id="hud-progress-fill"></div></div>
+      <span id="hud-target-label">0 / 10</span>
+    </div>
+    <div id="hud-combo" class="hidden">🔥 COMBO ×<span id="hud-combo-n">2</span></div>
+    <div id="hud-hint">Tap / Click / Space to drop the block!</div>
+  </div>
+  <div id="toast" class="hidden"></div>
+  <div id="coin-fly-layer"></div>
+
+  <!-- Loading -->
+  <section id="screen-loading" class="screen">
+    <div class="logo">Sky Tower<br><span>Builder</span></div>
+    <div class="loading-bar"><div id="loading-fill"></div></div>
+    <p class="muted">Building your island…</p>
+  </section>
+
+  <!-- Main menu -->
+  <section id="screen-menu" class="screen hidden">
+    <div id="menu-top">
+      <div class="hud-pill gold big">🪙 <span id="menu-coins">0</span>
+        <button id="btn-coin-plus" class="plus-btn" aria-label="Get coins">+</button></div>
+      <div class="hud-pill big">🏆 Best <span id="menu-best">0</span></div>
+    </div>
+    <div class="logo">Sky Tower<br><span>Builder</span></div>
+    <p class="tagline">Build Higher, Score Higher!</p>
+    <div id="profile-row">
+      <span>👤</span><input id="profile-name" maxlength="16" value="Player" aria-label="Player name">
+      <span id="profile-level" class="muted">Level 1</span>
+    </div>
+    <button id="btn-play" class="btn btn-play">▶ PLAY NOW</button>
+    <button id="btn-endless" class="btn btn-endless">♾️ Endless Mode</button>
+    <div class="menu-grid">
+      <button id="btn-levels" class="btn btn-menu">🗺️<span>Levels</span></button>
+      <button id="btn-skins" class="btn btn-menu">🎨<span>Skins</span></button>
+      <button id="btn-daily" class="btn btn-menu">🎁<span>Daily</span><em id="daily-dot" class="dot hidden">!</em></button>
+      <button id="btn-missions" class="btn btn-menu">🎯<span>Missions</span><em id="mission-dot" class="dot hidden">!</em></button>
+      <button id="btn-worlds" class="btn btn-menu">🌍<span>Worlds</span></button>
+      <button id="btn-leaderboard" class="btn btn-menu">🏆<span>Scores</span></button>
+      <button id="btn-settings" class="btn btn-menu">⚙️<span>Settings</span></button>
+      <button id="btn-help" class="btn btn-menu">❓<span>Help</span></button>
+    </div>
+    <p class="muted small">Tap to drop blocks • Perfect drops grow your tower!</p>
+  </section>
+
+  <!-- Levels -->
+  <section id="screen-levels" class="screen panel-screen hidden">
+    <div class="panel">
+      <h2>🗺️ Select Level</h2>
+      <p class="muted" id="levels-summary"></p>
+      <div id="level-grid"></div>
+      <button id="btn-levels-endless" class="btn btn-endless">♾️ Endless Mode</button>
+      <button class="btn btn-back" data-back>← Back</button>
+    </div>
+  </section>
+
+  <!-- Skins -->
+  <section id="screen-skins" class="screen panel-screen hidden">
+    <div class="panel">
+      <h2>🎨 Building Skins</h2>
+      <p class="muted">Coins: 🪙 <span id="skins-coins">0</span></p>
+      <div id="skin-grid"></div>
+      <button class="btn btn-back" data-back>← Back</button>
+    </div>
+  </section>
+
+  <!-- Worlds -->
+  <section id="screen-worlds" class="screen panel-screen hidden">
+    <div class="panel">
+      <h2>🌍 Worlds</h2>
+      <p class="muted">Reach higher levels to unlock new worlds.</p>
+      <div id="world-grid"></div>
+      <button class="btn btn-back" data-back>← Back</button>
+    </div>
+  </section>
+
+  <!-- Daily -->
+  <section id="screen-daily" class="screen panel-screen hidden">
+    <div class="panel">
+      <h2>🎁 Daily Rewards</h2>
+      <p class="muted">Come back every day for bigger rewards!</p>
+      <div id="daily-grid"></div>
+      <button id="btn-claim-daily" class="btn btn-play">Claim Reward</button>
+      <button class="btn btn-back" data-back>← Back</button>
+    </div>
+  </section>
+
+  <!-- Missions -->
+  <section id="screen-missions" class="screen panel-screen hidden">
+    <div class="panel">
+      <h2>🎯 Missions</h2>
+      <div id="mission-list"></div>
+      <button class="btn btn-back" data-back>← Back</button>
+    </div>
+  </section>
+
+  <!-- Leaderboard -->
+  <section id="screen-leaderboard" class="screen panel-screen hidden">
+    <div class="panel">
+      <h2>🏆 Best Scores</h2>
+      <div id="leaderboard-list"></div>
+      <button class="btn btn-back" data-back>← Back</button>
+    </div>
+  </section>
+
+  <!-- Settings -->
+  <section id="screen-settings" class="screen panel-screen hidden">
+    <div class="panel">
+      <h2>⚙️ Settings</h2>
+      <div class="setting-row"><span>🎵 Music</span><button id="set-music" class="toggle">ON</button></div>
+      <div class="setting-row"><span>🔊 Sound Effects</span><button id="set-sfx" class="toggle">ON</button></div>
+      <div class="setting-row"><span>📳 Vibration</span><button id="set-vibration" class="toggle">ON</button></div>
+      <div class="setting-row"><span>✨ Quality</span>
+        <span class="quality-group">
+          <button class="quality-btn" data-quality="auto">Auto</button>
+          <button class="quality-btn" data-quality="low">Low</button>
+          <button class="quality-btn" data-quality="high">High</button>
+        </span></div>
+      <button id="btn-reset" class="btn btn-danger">Reset Progress</button>
+      <button class="btn btn-back" data-back>← Back</button>
+    </div>
+  </section>
+
+  <!-- Help -->
+  <section id="screen-help" class="screen panel-screen hidden">
+    <div class="panel">
+      <h2>❓ How to Play</h2>
+      <ul class="help-list">
+        <li>🏢 A building block slides above your tower.</li>
+        <li>👆 <b>Tap</b>, click, or press <b>Space</b> to drop it.</li>
+        <li>✂️ The part hanging over the edge gets cut off and falls!</li>
+        <li>✨ Drop it <b>perfectly</b> to build combo, earn bonus coins and grow the block back.</li>
+        <li>🎯 Reach the target height to finish each of the 50 levels.</li>
+        <li>🌍 Unlock 5 worlds and 15 building skins as you climb.</li>
+        <li>❌ Miss the tower completely and the game ends.</li>
+      </ul>
+      <button class="btn btn-back" data-back>← Back</button>
+    </div>
+  </section>
+
+  <!-- Pause -->
+  <section id="screen-pause" class="screen panel-screen hidden">
+    <div class="panel small-panel">
+      <h2>⏸ Paused</h2>
+      <button id="btn-resume" class="btn btn-play">▶ Resume</button>
+      <button id="btn-restart" class="btn btn-endless">↻ Restart</button>
+      <div class="setting-row"><span>🎵 Music</span><button id="pause-music" class="toggle">ON</button></div>
+      <div class="setting-row"><span>🔊 Sound</span><button id="pause-sfx" class="toggle">ON</button></div>
+      <button id="btn-pause-menu" class="btn btn-back">🏠 Main Menu</button>
+    </div>
+  </section>
+
+  <!-- Level complete -->
+  <section id="screen-complete" class="screen panel-screen hidden">
+    <div class="panel small-panel">
+      <h2>🎉 Level Complete!</h2>
+      <div id="complete-stars" class="stars">★★★</div>
+      <div class="stat-grid">
+        <div>Score<b id="complete-score">0</b></div>
+        <div>Height<b id="complete-height">0</b></div>
+        <div>Perfects<b id="complete-perfects">0</b></div>
+        <div>Coins<b id="complete-coins">0</b></div>
+      </div>
+      <button id="btn-next-level" class="btn btn-play">Next Level ▶</button>
+      <button id="btn-complete-replay" class="btn btn-endless">↻ Replay</button>
+      <button id="btn-complete-menu" class="btn btn-back">🏠 Main Menu</button>
+    </div>
+  </section>
+
+  <!-- Game over -->
+  <section id="screen-gameover" class="screen panel-screen hidden">
+    <div class="panel small-panel">
+      <h2>💥 Tower Fell!</h2>
+      <div class="stat-grid">
+        <div>Score<b id="over-score">0</b></div>
+        <div>Best<b id="over-best">0</b></div>
+        <div>Height<b id="over-height">0</b></div>
+        <div>Coins Earned<b id="over-coins">0</b></div>
+      </div>
+      <button id="btn-revive" class="btn btn-revive">📺 Revive &amp; Continue</button>
+      <button id="btn-retry" class="btn btn-play">↻ Retry</button>
+      <button id="btn-over-menu" class="btn btn-back">🏠 Main Menu</button>
+    </div>
+  </section>
+
+  <!-- Simulated ad -->
+  <section id="screen-ad" class="screen panel-screen hidden">
+    <div class="panel small-panel">
+      <h2>📺 Ad</h2>
+      <p class="muted">Your tower will be saved in…</p>
+      <div id="ad-countdown">3</div>
+      <p class="muted small">(Simulated ad — real ads appear on game portals)</p>
+    </div>
+  </section>
+</div>
+<script src="vendor/three.min.js"></script>
+<script src="src/game.js"></script>
+</body>
+</html>
