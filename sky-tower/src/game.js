@@ -157,7 +157,7 @@
   var worldGroup = new THREE.Group(); scene.add(worldGroup);
   var islandMats = {}, clouds = [], stars = null, planets = [];
 
-  function mat(color, opts) { var m = new THREE.MeshStandardMaterial({ color: color, roughness: 0.55, metalness: 0.06 }); if (opts) for (var k in opts) m[k] = opts[k]; return m; }
+  function mat(color, opts) { var m = new THREE.MeshStandardMaterial({ color: color, roughness: 0.55, metalness: 0.06 }); if (opts) for (var k in opts) { if ((k === 'emissive' || k === 'color') && m[k] && m[k].set) m[k].set(opts[k]); else m[k] = opts[k]; } return m; }
   function buildIsland() {
     while (worldGroup.children.length) worldGroup.remove(worldGroup.children[0]);
     clouds = []; planets = [];
@@ -2298,24 +2298,33 @@
 
 
   /* ---------- Boot ---------- */
-  buildIsland();
-  if (typeof upgradeInit === 'function') upgradeInit();
-  applyWorld(save.world);
-  if (typeof applyLevelTheme === 'function') applyLevelTheme(save.level, true);
-  applyQuality();
-  resize();
-  addBase(); spawnIdleTower();
-  camY = 3.4;
-  var loadPct = 0;
+  // Loading must never stick: start the progress interval FIRST and guard
+  // every boot step, so any runtime error still lands the player on the menu.
+  var loadPct = 0, bootDone = false;
+  function finishLoading() {
+    if (bootDone) return; bootDone = true;
+    try { $('loading-fill').style.width = '100%'; } catch (e) {}
+    state = 'menu';
+    try { showScreen('screen-menu'); } catch (e) {}
+    try { poki('gameLoadingFinished'); } catch (e) {}
+  }
   var loadIv = setInterval(function () {
     loadPct += 34;
-    $('loading-fill').style.width = Math.min(loadPct, 100) + '%';
-    if (loadPct >= 100) {
-      clearInterval(loadIv);
-      state = 'menu';
-      showScreen('screen-menu');
-      poki('gameLoadingFinished');
-    }
+    try { $('loading-fill').style.width = Math.min(loadPct, 100) + '%'; } catch (e) {}
+    if (loadPct >= 100) { clearInterval(loadIv); finishLoading(); }
   }, 140);
+  setTimeout(function () { clearInterval(loadIv); finishLoading(); }, 4000); // hard fallback
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('error', function () { if (state === 'loading') { clearInterval(loadIv); finishLoading(); } });
+  }
+  function bootStep(fn) { try { fn(); } catch (e) { if (window.console) console.error('boot step failed', e); } }
+  bootStep(buildIsland);
+  bootStep(function () { if (typeof upgradeInit === 'function') upgradeInit(); });
+  bootStep(function () { applyWorld(save.world); });
+  bootStep(function () { if (typeof applyLevelTheme === 'function') applyLevelTheme(save.level, true); });
+  bootStep(applyQuality);
+  bootStep(resize);
+  bootStep(function () { addBase(); spawnIdleTower(); });
+  camY = 3.4;
   requestAnimationFrame(animate);
 })();
