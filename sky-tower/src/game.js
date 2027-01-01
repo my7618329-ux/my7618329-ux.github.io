@@ -235,73 +235,134 @@
   /* Block textures per skin (cached): colour map + emissive window map */
   var textureCache = {}, sideMatCache = {}, roofMatCache = {}, edgeMatCache = {};
   function seededRand(seed) { var x = seed % 2147483647; if (x <= 0) x += 2147483646; return function () { x = x * 16807 % 2147483647; return (x - 1) / 2147483646; }; }
-  function blockTexture(skin, colorIdx, palette) {
-    var key = skin.id + ':' + colorIdx + ':' + (palette ? palette.join(',') : '');
+  var DEFAULT_STYLE = { win:'grid', roof:'rim', facade:'balcony', material:'gloss', trim:'#ffffff', label:'Classic Cartoon' };
+  function currentStyle() { return (typeof activeTheme !== 'undefined' && activeTheme && activeTheme.style) ? activeTheme.style : DEFAULT_STYLE; }
+  function styleKey(st) { return st.win + '/' + st.roof + '/' + st.facade + '/' + st.material + '/' + st.trim; }
+  function blockTexture(skin, colorIdx, palette, style) {
+    style = style || currentStyle();
+    var key = skin.id + ':' + colorIdx + ':' + (palette ? palette.join(',') : '') + ':' + styleKey(style);
     if (textureCache[key]) return textureCache[key];
     var cols = palette || skin.colors;
     var base = cols[colorIdx % cols.length];
-    var cv = document.createElement('canvas'); cv.width = cv.height = 256;
-    var ev = document.createElement('canvas'); ev.width = ev.height = 256;
+    // Wide canvas matching the block face aspect (~3.1 x 0.85): the old square
+    // 256x256 texture stretched windows into horizontal pills/ovals.
+    var FW = 512, FH = 144;
+    var cv = document.createElement('canvas'); cv.width = FW; cv.height = FH;
+    var ev = document.createElement('canvas'); ev.width = FW; ev.height = FH;
     var g = cv.getContext('2d'), e = ev.getContext('2d');
-    var grad = g.createLinearGradient(0, 0, 0, 256);
+    var grad = g.createLinearGradient(0, 0, 0, FH);
     grad.addColorStop(0, shade(base, 26)); grad.addColorStop(0.45, base); grad.addColorStop(1, shade(base, -34));
-    g.fillStyle = grad; g.fillRect(0, 0, 256, 256);
-    // glossy diagonal light streak
-    var streak = g.createLinearGradient(0, 0, 256, 256);
-    streak.addColorStop(0, 'rgba(255,255,255,0.20)'); streak.addColorStop(0.35, 'rgba(255,255,255,0.03)');
-    streak.addColorStop(0.6, 'rgba(255,255,255,0.12)'); streak.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = streak; g.fillRect(0, 0, 256, 256);
-    g.fillStyle = skin.roof; g.fillRect(0, 0, 256, 20);                 // roof trim
-    g.fillStyle = 'rgba(255,255,255,0.5)'; g.fillRect(0, 0, 256, 4);   // top edge shine
-    g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(0, 20, 256, 6);
-    g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(0, 0, 10, 256); // edge highlight
-    g.fillStyle = 'rgba(0,0,0,0.20)'; g.fillRect(246, 0, 10, 256);
-    e.fillStyle = '#000000'; e.fillRect(0, 0, 256, 256);
-    // windows: mixed warm yellow / white / coloured lit + a few dark
-    var rnd = seededRand(1234 + colorIdx * 977 + skin.id.length * 131);
-    var litCols = ['#ff9d1a', '#ffb020', '#ff8a00', '#ffd166', '#1fc8e8', skin.win]; // saturated amber/cyan, no near-white (blew out to ovals)
-    for (var r = 0; r < 2; r++) for (var c = 0; c < 3; c++) {
-      var x = 34 + c * 72, y = 52 + r * 92, roll = rnd();
-      var lit = roll > 0.12;
+    g.fillStyle = grad; g.fillRect(0, 0, FW, FH);
+    var streak = g.createLinearGradient(0, 0, FW, FH);
+    streak.addColorStop(0, 'rgba(255,255,255,0.16)'); streak.addColorStop(0.35, 'rgba(255,255,255,0.02)');
+    streak.addColorStop(0.6, 'rgba(255,255,255,0.09)'); streak.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = streak; g.fillRect(0, 0, FW, FH);
+    g.fillStyle = style.trim || skin.roof; g.fillRect(0, 0, FW, 12);    // roof trim (level style)
+    g.fillStyle = 'rgba(255,255,255,0.5)'; g.fillRect(0, 0, FW, 3);
+    g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(0, 12, FW, 4);
+    g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(0, 0, 8, FH);
+    g.fillStyle = 'rgba(0,0,0,0.20)'; g.fillRect(FW - 8, 0, 8, FH);
+    e.fillStyle = '#000000'; e.fillRect(0, 0, FW, FH);
+    // windows: pattern depends on level architectural style; lit colours stay
+    // saturated with a tight halo so windows stay crisp (previous blown-out fix)
+    var rnd = seededRand(1234 + colorIdx * 977 + skin.id.length * 131 + style.win.length * 733);
+    var litCols = ['#ff9d1a', '#ffb020', '#ff8a00', '#ffd166', '#1fc8e8', skin.win];
+    function winShape(ctx, x, y, w, h) {
+      if (style.win === 'arch') { ctx.beginPath(); ctx.moveTo(x, y + h); ctx.lineTo(x, y + w / 2);
+        ctx.arc(x + w / 2, y + w / 2, w / 2, Math.PI, 0); ctx.lineTo(x + w, y + h); ctx.closePath(); }
+      else if (style.win === 'porthole') { ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2, 0, Math.PI * 2); ctx.closePath(); }
+      else if (style.win === 'diamond') { ctx.beginPath(); ctx.moveTo(x + w / 2, y); ctx.lineTo(x + w, y + h / 2);
+        ctx.lineTo(x + w / 2, y + h); ctx.lineTo(x, y + h / 2); ctx.closePath(); }
+      else roundRect(ctx, x, y, w, h, style.win === 'strips' || style.win === 'bands' ? 9 : 6);
+    }
+    function drawWindow(x, y, w, h) {
+      var lit = rnd() > 0.12;
       var wc = litCols[Math.floor(rnd() * litCols.length)];
-      if (lit) { // warm halo baked around the window (colour + emissive maps)
-        var halo = g.createRadialGradient(x + 22, y + 29, 6, x + 22, y + 29, 34); // tight halo: old r=52 halos merged into white ovals
-        halo.addColorStop(0, 'rgba(255,170,50,0.28)'); halo.addColorStop(1, 'rgba(255,170,50,0)');
-        g.fillStyle = halo; g.fillRect(x - 14, y - 8, 72, 74);
+      if (lit) { // tiny halo only — big halos merged neighbouring windows into ovals
+        var halo = g.createRadialGradient(x + w / 2, y + h / 2, 3, x + w / 2, y + h / 2, Math.min(w, h) * 0.58);
+        halo.addColorStop(0, 'rgba(255,170,50,0.13)'); halo.addColorStop(1, 'rgba(255,170,50,0)');
+        g.fillStyle = halo; g.fillRect(x - 5, y - 4, w + 10, h + 8);
       }
-      g.fillStyle = 'rgba(0,0,0,0.30)'; roundRect(g, x - 4, y - 4, 52, 66, 8); g.fill();
-      g.fillStyle = lit ? wc : '#22344d'; roundRect(g, x, y, 44, 58, 6); g.fill();
-      if (lit) { var core = g.createLinearGradient(x, y, x, y + 58);
-        core.addColorStop(0, 'rgba(255,214,120,0.55)'); core.addColorStop(0.5, 'rgba(255,180,60,0.18)'); core.addColorStop(1, 'rgba(255,140,20,0.08)');
-        g.fillStyle = core; roundRect(g, x + 3, y + 3, 38, 52, 5); g.fill(); }
-      g.fillStyle = 'rgba(255,255,255,0.20)'; g.fillRect(x + 5, y + 5, 8, 48);
-      g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(x + 20, y, 4, 58); g.fillRect(x, y + 27, 44, 4);
+      g.fillStyle = 'rgba(0,0,0,0.30)'; winShape(g, x - 4, y - 4, w + 8, h + 8); g.fill();
+      g.fillStyle = lit ? wc : '#22344d'; winShape(g, x, y, w, h); g.fill();
+      if (lit) { var core = g.createLinearGradient(x, y, x, y + h);
+        core.addColorStop(0, 'rgba(255,214,120,0.28)'); core.addColorStop(0.55, 'rgba(255,180,60,0.08)'); core.addColorStop(1, 'rgba(255,140,20,0.04)');
+        g.fillStyle = core; winShape(g, x + 3, y + 3, w - 6, h - 6); g.fill(); }
+      g.fillStyle = 'rgba(255,255,255,0.20)'; g.fillRect(x + 5, y + 6, Math.min(8, w * 0.2), h - 12);
+      if (style.win === 'grid' || style.win === 'arch') {
+        g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(x + w / 2 - 2, y, 4, h); g.fillRect(x, y + h / 2 - 2, w, 4);
+      }
+      if (style.win === 'porthole') { g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 4;
+        g.beginPath(); g.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2 - 3, 0, Math.PI * 2); g.stroke(); }
       if (lit) {
-        e.shadowColor = wc; e.shadowBlur = 7; // small crisp bloom only, single fill
-        e.fillStyle = wc; roundRect(e, x, y, 44, 58, 6); e.fill();
+        e.shadowColor = wc; e.shadowBlur = 3;
+        e.fillStyle = wc; winShape(e, x, y, w, h); e.fill();
         e.shadowBlur = 0;
-        e.fillStyle = shade(wc, 38); roundRect(e, x + 7, y + 7, 30, 44, 5); e.fill(); // saturated lighter core, never white
-        e.fillStyle = 'rgba(0,0,0,0.30)'; e.fillRect(x + 20, y, 4, 58); e.fillRect(x, y + 27, 44, 4);
+        e.fillStyle = shade(wc, 22); winShape(e, x + w * 0.18, y + h * 0.14, w * 0.64, h * 0.72); e.fill();
+        if (style.win === 'grid' || style.win === 'arch') {
+          e.fillStyle = 'rgba(0,0,0,0.30)'; e.fillRect(x + w / 2 - 2, y, 4, h); e.fillRect(x, y + h / 2 - 2, w, 4);
+        }
+      }
+      if (style.facade === 'balcony') { // balcony slab + rails under each window
+        g.fillStyle = 'rgba(0,0,0,0.28)'; g.fillRect(x - 6, y + h + 2, w + 12, 4);
+        g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(x - 6, y + h + 2, w + 12, 2);
+        for (var rb = 0; rb < 5; rb++) g.fillRect(x - 4 + rb * (w + 8) / 4, y + h - 6, 3, 8);
       }
     }
-    e.fillStyle = skin.roof; e.fillRect(0, 0, 256, 14); // glowing roof trim line
-    e.fillStyle = 'rgba(255,255,255,0.9)'; e.fillRect(0, 0, 256, 4);
-    // baked ambient occlusion at block bottom
-    var ao = g.createLinearGradient(0, 196, 0, 256);
-    ao.addColorStop(0, 'rgba(0,0,0,0)'); ao.addColorStop(1, 'rgba(0,0,0,0.38)');
-    g.fillStyle = ao; g.fillRect(0, 196, 256, 60);
+    if (style.win === 'strips') { for (var c1 = 0; c1 < 6; c1++) drawWindow(34 + c1 * 80, 28, 44, 96); }
+    else if (style.win === 'bands') { drawWindow(36, 32, 440, 38); drawWindow(36, 88, 440, 38); }
+    else if (style.win === 'porthole') { for (var r0 = 0; r0 < 2; r0++) for (var c0 = 0; c0 < 5; c0++) drawWindow(46 + c0 * 92, 26 + r0 * 58, 52, 46); }
+    else for (var r = 0; r < 2; r++) for (var c = 0; c < 4; c++) drawWindow(42 + c * 118, 28 + r * 58, 76, 44);
+    // facade decorations (drawn + emissive light strips)
+    if (style.facade === 'vstrip') {
+      [16, 488].forEach(function (x) {
+        g.fillStyle = style.trim; g.fillRect(x, 16, 8, 120);
+        e.fillStyle = style.trim; e.shadowColor = style.trim; e.shadowBlur = 4; e.fillRect(x, 16, 8, 120); e.shadowBlur = 0;
+      });
+    } else if (style.facade === 'hstrip') {
+      [20, 74, 130].forEach(function (y) {
+        g.fillStyle = style.trim; g.fillRect(0, y, FW, 6);
+        e.fillStyle = style.trim; e.shadowColor = style.trim; e.shadowBlur = 4; e.fillRect(0, y, FW, 6); e.shadowBlur = 0;
+      });
+    } else if (style.facade === 'columns') {
+      [8, 132, 256, 380, 494].forEach(function (x) {
+        g.fillStyle = 'rgba(255,255,255,0.34)'; g.fillRect(x, 12, 10, 132);
+        g.fillStyle = 'rgba(0,0,0,0.20)'; g.fillRect(x + 10, 12, 4, 132);
+        g.fillStyle = style.trim; g.fillRect(x - 2, 12, 14, 8); g.fillRect(x - 2, 134, 14, 10);
+      });
+    }
+    e.fillStyle = style.trim || skin.roof; e.fillRect(0, 0, FW, 9); // glowing roof trim line
+    e.fillStyle = 'rgba(255,255,255,0.85)'; e.fillRect(0, 0, FW, 3);
+    var ao = g.createLinearGradient(0, 108, 0, FH);
+    ao.addColorStop(0, 'rgba(0,0,0,0)'); ao.addColorStop(1, 'rgba(0,0,0,0.34)');
+    g.fillStyle = ao; g.fillRect(0, 108, FW, 36);
     var tex = new THREE.CanvasTexture(cv), etex = new THREE.CanvasTexture(ev);
     if (THREE.SRGBColorSpace !== undefined) { tex.colorSpace = THREE.SRGBColorSpace; etex.colorSpace = THREE.SRGBColorSpace; }
     tex.anisotropy = 4; etex.anisotropy = 4;
     var out = { map: tex, emissiveMap: etex };
     textureCache[key] = out; return out;
   }
-  function roofTexture(skin) {
-    var key = 'roof:' + skin.id;
+  function roofTexture(skin, style) {
+    style = style || currentStyle();
+    var key = 'roof:' + skin.id + ':' + style.roof + ':' + style.trim;
     if (textureCache[key]) return textureCache[key];
     var cv = document.createElement('canvas'); cv.width = cv.height = 128;
     var g = cv.getContext('2d');
-    g.fillStyle = skin.roof; g.fillRect(0, 0, 128, 128);
+    g.fillStyle = style.trim || skin.roof; g.fillRect(0, 0, 128, 128);
+    if (style.roof === 'pyramid') { // faceted pyramid-cap shading
+      var facets = ['rgba(255,255,255,0.55)','rgba(0,0,0,0.10)','rgba(0,0,0,0.28)','rgba(255,255,255,0.18)'];
+      [[64,64,0,0,128,0],[64,64,128,0,128,128],[64,64,128,128,0,128],[64,64,0,128,0,0]].forEach(function (f, i) {
+        g.fillStyle = facets[i]; g.beginPath(); g.moveTo(f[0], f[1]); g.lineTo(f[2], f[3]); g.lineTo(f[4], f[5]); g.closePath(); g.fill();
+      });
+    } else if (style.roof === 'dome') { // domed radial shading
+      var dome = g.createRadialGradient(46, 42, 6, 64, 64, 78);
+      dome.addColorStop(0, 'rgba(255,255,255,0.95)'); dome.addColorStop(0.45, 'rgba(255,255,255,0.22)'); dome.addColorStop(1, 'rgba(0,0,0,0.30)');
+      g.fillStyle = dome; g.beginPath(); g.arc(64, 64, 62, 0, Math.PI * 2); g.fill();
+    } else if (style.roof === 'crystal' || style.roof === 'crown' || style.roof === 'antenna') {
+      g.fillStyle = 'rgba(0,0,0,0.16)'; g.beginPath(); g.arc(64, 64, 30, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,0.8)'; g.lineWidth = 4;
+      g.beginPath(); g.arc(64, 64, 30, 0, Math.PI * 2); g.stroke();
+    }
     var streak = g.createLinearGradient(0, 0, 128, 128);
     streak.addColorStop(0, 'rgba(255,255,255,0.85)'); streak.addColorStop(0.32, 'rgba(255,255,255,0.10)');
     streak.addColorStop(0.52, 'rgba(255,255,255,0.65)'); streak.addColorStop(0.72, 'rgba(255,255,255,0.08)');
@@ -314,11 +375,19 @@
     if (THREE.SRGBColorSpace !== undefined) tex.colorSpace = THREE.SRGBColorSpace;
     textureCache[key] = tex; return tex;
   }
-  function windowGlowIntensity(skin) { return 0.58 + skin.glow * 0.4 + windowDarkness * 1.75; } // ~0.85 day (crisp warm), ~2.2 night
+  function windowGlowIntensity(skin) { return 0.42 + skin.glow * 0.35 + windowDarkness * 1.9; } // ~0.55 day (crisp rectangles), ~2.2 night
+  var MATERIAL_PROPS = { // per-level building material feel
+    gloss: { roughness: 0.17, metalness: 0.24, glowMul: 1 },
+    glass: { roughness: 0.05, metalness: 0.35, glowMul: 1.05 },
+    stone: { roughness: 0.85, metalness: 0.0,  glowMul: 0.9 },
+    metal: { roughness: 0.22, metalness: 0.75, glowMul: 1 },
+    ice:   { roughness: 0.08, metalness: 0.15, glowMul: 1.1 },
+    neon:  { roughness: 0.30, metalness: 0.20, glowMul: 1.25 }
+  };
   function refreshWindowGlow() {
     for (var k in sideMatCache) {
       var entry = sideMatCache[k];
-      entry.mat.emissiveIntensity = windowGlowIntensity(entry.skin);
+      entry.mat.emissiveIntensity = windowGlowIntensity(entry.skin) * (entry.glowMul || 1);
     }
   }
   function roundRect(g, x, y, w, h, r) {
@@ -338,11 +407,12 @@
   function neonEdgeGeo(w, d) {
     var key = Math.round(w * 20) + 'x' + Math.round(d * 20);
     if (edgeGeoCache[key]) return edgeGeoCache[key];
-    var t = 0.09, tx = t / Math.max(w, 0.2), tz = t / Math.max(d, 0.2), ty = t / BLOCK_H;
+    var t = 0.13, tx = t / Math.max(w, 0.2), tz = t / Math.max(d, 0.2), ty = t / BLOCK_H;
     var specs = [];
-    [0.5, -0.5].forEach(function (zz) { specs.push([1.02, ty, tz, 0, 0.5, zz]); specs.push([1.02, ty, tz, 0, -0.5, zz]); });
-    [0.5, -0.5].forEach(function (xx) { specs.push([tx, ty, 1.02, xx, 0.5, 0]); specs.push([tx, ty, 1.02, xx, -0.5, 0]); });
-    [0.5, -0.5].forEach(function (xx) { [0.5, -0.5].forEach(function (zz) { specs.push([tx, 1.02, tz, xx, 0, zz]); }); });
+    // centres slightly proud of the faces (0.515) so strips are not half-buried
+    [0.515, -0.515].forEach(function (zz) { specs.push([1.04, ty, tz, 0, 0.515, zz]); specs.push([1.04, ty, tz, 0, -0.515, zz]); });
+    [0.515, -0.515].forEach(function (xx) { specs.push([tx, ty, 1.04, xx, 0.515, 0]); specs.push([tx, ty, 1.04, xx, -0.515, 0]); });
+    [0.515, -0.515].forEach(function (xx) { [0.515, -0.515].forEach(function (zz) { specs.push([tx, 1.04, tz, xx, 0, zz]); }); });
     var pos = [], nor = [], idx = [], off = 0, m4 = new THREE.Matrix4();
     specs.forEach(function (sp) {
       var bg = new THREE.BoxGeometry(sp[0], sp[1], sp[2]);
@@ -364,23 +434,26 @@
     var palette = opts.palette || (typeof levelPalette === 'function' ? levelPalette() : null);
     if (opts.treasure) palette = ['#ffd700'];
     if (opts.glass) palette = ['#bdf3ff'];
-    var texs = blockTexture(skin, colorIdx, palette);
-    var sideKey = skin.id + ':' + colorIdx + ':' + (palette ? palette.join(',') : '') + ':' + (opts.ghost ? 'ghost' : opts.glass ? 'glass' : 'solid');
+    var style = currentStyle();
+    var texs = blockTexture(skin, colorIdx, palette, style);
+    var mp = MATERIAL_PROPS[style.material] || MATERIAL_PROPS.gloss;
+    var sideKey = skin.id + ':' + colorIdx + ':' + (palette ? palette.join(',') : '') + ':' + styleKey(style) + ':' + (opts.ghost ? 'ghost' : opts.glass ? 'glass' : 'solid');
     if (!sideMatCache[sideKey]) {
-      sideMatCache[sideKey] = { skin: skin, mat: new THREE.MeshStandardMaterial({
+      sideMatCache[sideKey] = { skin: skin, glowMul: mp.glowMul, mat: new THREE.MeshStandardMaterial({
         map: texs.map, emissive: 0xffffff, emissiveMap: texs.emissiveMap,
-        emissiveIntensity: windowGlowIntensity(skin),
-        roughness: opts.glass ? 0.05 : 0.17, metalness: 0.24, envMapIntensity: 1.5,
+        emissiveIntensity: windowGlowIntensity(skin) * mp.glowMul,
+        roughness: opts.glass ? 0.05 : mp.roughness, metalness: mp.metalness, envMapIntensity: 1.5,
         transparent: !!(opts.ghost || opts.glass), opacity: opts.ghost ? 0.35 : opts.glass ? 0.72 : 1 }) };
     }
     var side = sideMatCache[sideKey].mat;
-    if (!roofMatCache[skin.id]) {
-      roofMatCache[skin.id] = new THREE.MeshStandardMaterial({
-        map: roofTexture(skin), color: 0xffffff,
-        emissive: new THREE.Color(skin.roof), emissiveIntensity: 0.3 + skin.glow * 0.5,
-        roughness: 0.07, metalness: 0.45, envMapIntensity: 1.6 });
+    var roofKey = skin.id + ':' + style.roof + ':' + style.trim + ':' + style.material;
+    if (!roofMatCache[roofKey]) {
+      roofMatCache[roofKey] = new THREE.MeshStandardMaterial({
+        map: roofTexture(skin, style), color: 0xffffff,
+        emissive: new THREE.Color(style.trim || skin.roof), emissiveIntensity: 0.3 + skin.glow * 0.5,
+        roughness: Math.min(mp.roughness, 0.12), metalness: Math.max(mp.metalness, 0.4), envMapIntensity: 1.6 });
     }
-    var top = roofMatCache[skin.id];
+    var top = roofMatCache[roofKey];
     var mesh = new THREE.Mesh(blockGeo, [side, side, top, top, side, side]);
     mesh.scale.set(w, BLOCK_H, d);
     mesh.castShadow = true; mesh.receiveShadow = true;
@@ -388,8 +461,9 @@
     var cols = palette || skin.colors;
     var edgeCol = new THREE.Color(cols[colorIdx % cols.length]);
     var hsl = edgeCol.getHSL({});
-    if (hsl.s < 0.25) edgeCol.set(0x00c2ff); // white/grey palettes get cyan neon
-    else edgeCol.setHSL(hsl.h, Math.max(hsl.s, 0.9), clamp(hsl.l, 0.42, 0.58)); // saturated palette hue, never lerped to white
+    // complementary hue so rims contrast with the block itself (same-hue rims
+    // vanished into the facade; white trim read as pale/dark on verticals)
+    edgeCol.setHSL((hsl.h + 0.5) % 1, 1.0, 0.55);
     var edge = new THREE.Mesh(neonEdgeGeo(w, d), new THREE.MeshBasicMaterial({
       color: edgeCol, transparent: true, opacity: 1, depthWrite: false })); // normal blending: additive turned rims white against sky
     edge.renderOrder = 4;
@@ -403,7 +477,7 @@
       var ed = layers[i].mesh.userData.edge; if (!ed) continue;
       var age = n - 1 - i;
       ed.visible = glowEnabled && age < 12;
-      if (ed.visible) ed.material.opacity = Math.min(1, (1 - age / 14) * (0.95 + windowDarkness * 0.35));
+      if (ed.visible) ed.material.opacity = age < 8 ? 1 : Math.max(0.45, 1 - (age - 8) / 8);
     }
     if (moving && moving.mesh.userData.edge) {
       moving.mesh.userData.edge.visible = glowEnabled;
@@ -425,10 +499,11 @@
     var cv = document.createElement('canvas'); cv.width = cv.height = 128;
     var g = cv.getContext('2d');
     var grad = g.createRadialGradient(64, 64, 8, 64, 64, 64);
-    grad.addColorStop(0, 'rgba(255,160,30,0)');
-    grad.addColorStop(0.42, 'rgba(255,150,25,0.55)');
-    grad.addColorStop(0.68, 'rgba(255,120,10,0.28)');
-    grad.addColorStop(1, 'rgba(255,110,0,0)');
+    grad.addColorStop(0, 'rgba(255,140,0,0)');
+    grad.addColorStop(0.34, 'rgba(255,130,0,0.85)');
+    grad.addColorStop(0.55, 'rgba(255,100,0,0.5)');
+    grad.addColorStop(0.8, 'rgba(255,90,0,0.16)');
+    grad.addColorStop(1, 'rgba(255,90,0,0)');
     g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
     return new THREE.CanvasTexture(cv);
   })();
@@ -440,7 +515,7 @@
   }
   var auraMoving = makeAura(), auraTop = makeAura();
   var contactShadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1),
-    new THREE.MeshBasicMaterial({ map: radialTex('rgba(10,6,20,0.88)', 'rgba(10,6,20,0)'),
+    new THREE.MeshBasicMaterial({ map: radialTex('rgba(10,6,20,0.75)', 'rgba(10,6,20,0)'),
       transparent: true, depthWrite: false }));
   contactShadow.rotation.x = -Math.PI / 2; contactShadow.visible = false; contactShadow.renderOrder = 2; scene.add(contactShadow);
   var SPMAX = 60, spPos = new Float32Array(SPMAX * 3);
@@ -453,10 +528,13 @@
   var sparkles = new THREE.Points(spGeo, new THREE.PointsMaterial({ color: 0xffe9a8, size: 0.21,
     transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }));
   sparkles.frustumCulled = false; scene.add(sparkles);
+  var autoShed = false;
   function setGlowQuality() {
-    glowEnabled = qualityLevel > 0;
+    glowEnabled = save.settings.quality !== 'low'; // only manual Low kills glow/shadows
+    if (typeof extras !== 'undefined' && extras.skyline && activeTheme)
+      extras.skyline.visible = !!activeTheme.deco.skyline && glowEnabled && !autoShed;
     glowLight.visible = glowEnabled;
-    sparkles.visible = glowEnabled;
+    sparkles.visible = glowEnabled && !autoShed;
     if (!glowEnabled) { auraMoving.visible = false; auraTop.visible = false; }
     if (typeof refreshEdges === 'function') refreshEdges();
   }
@@ -478,28 +556,34 @@
     if (auraTop.visible) {
       var tw = layers[layers.length - 1];
       auraTop.position.set(tw.x, topY + 0.3, tw.z);
-      var as = Math.max(tw.w, tw.d) * (3.2 + pulse * 0.35 + glowBurst * 1.8);
+      var as = Math.max(tw.w, tw.d) * (2.3 + pulse * 0.25 + glowBurst * 1.2);
       auraTop.scale.set(as, as * 0.72, 1);
-      auraTop.material.opacity = Math.min(1, 0.75 + windowDarkness * 0.2 + pulse * 0.1 + glowBurst * 0.4);
+      auraTop.material.opacity = 1;
     }
     auraMoving.visible = showAura && !!moving && state !== 'menu';
     if (auraMoving.visible) {
       auraMoving.position.copy(moving.mesh.position);
-      var ms = Math.max(moving.w, moving.d) * (3.1 + pulse * 0.4);
+      var ms = Math.max(moving.w, moving.d) * (2.25 + pulse * 0.3);
       auraMoving.scale.set(ms, ms * 0.72, 1);
-      auraMoving.material.opacity = 0.9 + windowDarkness * 0.1 + pulse * 0.1;
+      auraMoving.material.opacity = 1;
     }
-    contactShadow.visible = !!moving && (state === 'playing' || state === 'dropping') && layers.length > 0;
-    if (contactShadow.visible) {
+    contactShadow.visible = false;
+    if (moving && (state === 'playing' || state === 'dropping') && layers.length > 0) {
       var topL = layers[layers.length - 1];
-      // project onto the tower-top surface, clamped inside it (unclamped blob floated in mid-air past the edge)
-      contactShadow.position.set(
-        clamp(moving.mesh.position.x, topL.x - topL.w / 2 + 0.3, topL.x + topL.w / 2 - 0.3), topY + 0.03,
-        clamp(moving.mesh.position.z, topL.z - topL.d / 2 + 0.3, topL.z + topL.d / 2 - 0.3));
-      contactShadow.scale.set(Math.min(moving.w, topL.w) * 1.05, Math.min(moving.d, topL.d) * 1.05, 1);
-      contactShadow.material.opacity = state === 'dropping' ? 1 : 0.92;
+      // blob = exact overlap footprint on the tower-top surface; hidden when the
+      // moving block does not overlap at all (old clamped blob hung in the sky)
+      var ox0 = Math.max(moving.mesh.position.x - moving.w / 2, topL.x - topL.w / 2);
+      var ox1 = Math.min(moving.mesh.position.x + moving.w / 2, topL.x + topL.w / 2);
+      var oz0 = Math.max(moving.mesh.position.z - moving.d / 2, topL.z - topL.d / 2);
+      var oz1 = Math.min(moving.mesh.position.z + moving.d / 2, topL.z + topL.d / 2);
+      if (ox1 - ox0 > 0.05 && oz1 - oz0 > 0.05) {
+        contactShadow.visible = true;
+        contactShadow.position.set((ox0 + ox1) / 2, topY + 0.03, (oz0 + oz1) / 2);
+        contactShadow.scale.set((ox1 - ox0) * 0.92, (oz1 - oz0) * 0.92, 1);
+        contactShadow.material.opacity = state === 'dropping' ? 0.85 : 0.6;
+      }
     }
-    sparkles.visible = glowEnabled;
+    sparkles.visible = glowEnabled && !autoShed;
     if (sparkles.visible) {
       sparkles.position.y = topY - 1;
       sparkles.rotation.y += dt * 0.12;
@@ -741,7 +825,7 @@
     $('complete-coins').textContent = runCoins;
     $('btn-next-level').textContent = currentLevel >= 50 ? '♾️ Endless Mode' : 'Next Level ▶';
     $('hud').classList.add('hidden');
-    setTimeout(function () { if (state === 'complete') showScreen('screen-complete'); }, 650);
+    setTimeout(function () { if (state === 'complete') showScreen('screen-complete'); }, 1200); // let LEVEL COMPLETED banner + sweep play
   }
   function revive() {
     revived = true;
@@ -977,6 +1061,7 @@
   }
   function applyQuality() {
     var q = save.settings.quality;
+    autoShed = false;
     qualityLevel = q === 'low' ? 0 : q === 'high' ? 2 : 1;
     var dpr = window.devicePixelRatio || 1;
     renderer.setPixelRatio(q === 'low' ? 1 : q === 'high' ? Math.min(dpr, 2) : Math.min(dpr, 1.75));
@@ -1141,12 +1226,20 @@
       fpsAcc += dt; fpsN++; fpsTimer += dt;
       if (fpsTimer > 2.5) {
         var fps = fpsN / fpsAcc;
-        if (fps < 34 && qualityLevel > 0) {
-          qualityLevel = 0;
-          renderer.setPixelRatio(1); sun.castShadow = false; setGlowQuality();
-        } else if (fps > 55 && qualityLevel === 0) {
-          qualityLevel = 1;
-          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75)); sun.castShadow = true; setGlowQuality();
+        if (fps < 34 && !autoShed) {
+          // shed resolution/shadow-map/particles only — shadows, neon rims and
+          // aura stay ON (turning them off made the game look flat on slow devices)
+          autoShed = true;
+          renderer.setPixelRatio(1);
+          if (sun.shadow.mapSize.x !== 512) { sun.shadow.mapSize.set(512, 512);
+            if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+          setGlowQuality();
+        } else if (fps > 55 && autoShed) {
+          autoShed = false;
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+          if (sun.shadow.mapSize.x !== 1024) { sun.shadow.mapSize.set(1024, 1024);
+            if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+          setGlowQuality();
         }
         fpsAcc = 0; fpsN = 0; fpsTimer = 0;
       }
@@ -1212,6 +1305,7 @@
     var sway = menuMode ? Math.sin(idleT * 0.25) * 1.6 : 0;
     camera.position.set(dist * 0.72 + sway, camY + dist * 0.52, dist * 0.72);
     camera.lookAt(0, camY - 0.4, 0);
+    if (typeof cameraFx === 'function') cameraFx(dt); // level-complete sweep + shake
     sun.position.set(9, camY + 15, 7);
     sun.target.position.set(0, camY - 2, 0);
     lightingTick(dt);
@@ -1220,39 +1314,68 @@
 
 
   /* ================= UPGRADE: themes, power-ups, modes, advanced ================= */
+  // Level-wise visual transformation: every level = new environment + new
+  // building architecture (window pattern / roof / facade / material / trim).
   var THEMES = [
-    { name:'Bright Blue Sky', sky:['#1e9bff','#57c6ff','#bdefff'], fog:0x9fdcff, hemiSky:0xcfefff, hemiGround:0x7ab648, sun:0xfff3d6, sunI:1.15, grass:0x58c94e, rock:0x9a6a4a, leaf:0x2e9e4f, cloud:0xffffff, cloudO:0.92, palette:['#4da3ff','#ff5d8f','#37c978','#ffd93d'], deco:{} },
-    { name:'Sunset Glow', sky:['#3b2a6d','#c94b7c','#ff9a3d'], fog:0xffb27a, hemiSky:0xffd2a8, hemiGround:0x8a5a6a, sun:0xffb36b, sunI:1.05, grass:0x6fae4e, rock:0x8a5a52, leaf:0x4e8a3d, cloud:0xffd9c2, cloudO:0.9, palette:['#ff8c42','#9b59d0','#e63b2e','#ffffff'], deco:{sunBall:true} },
-    { name:'Purple Fantasy', sky:['#2a0a5e','#7c3aed','#e879f9'], fog:0xb794f6, hemiSky:0xe9d5ff, hemiGround:0x5b3a8a, sun:0xf5d0fe, sunI:1.0, grass:0x7ac74f, rock:0x6d4a9e, leaf:0x3f9e6d, cloud:0xf3e8ff, cloudO:0.85, palette:['#00e5ff','#1d4e89','#f6c453','#ff7ab6'], deco:{fireflies:true, aurora:true} },
-    { name:'Starry Night', sky:['#020617','#0f2044','#1e3a5f'], fog:0x16283f, hemiSky:0x8fb8e8, hemiGround:0x1a2a1a, sun:0xcfe4ff, sunI:0.7, grass:0x2e6b3e, rock:0x4a3a52, leaf:0x1f5c33, cloud:0xa8c4e8, cloudO:0.45, palette:['#1a1a2e','#7c3aed','#00c2ff','#ff2fd6'], deco:{stars:true, moon:true, fireflies:true} },
-    { name:'Snowy Mountain', sky:['#7fb8e8','#bfe3ff','#ffffff'], fog:0xdff2ff, hemiSky:0xffffff, hemiGround:0xa8c8e0, sun:0xffffff, sunI:1.0, grass:0xf4fbff, rock:0x8fa8bc, leaf:0x2e7d6b, cloud:0xffffff, cloudO:0.95, palette:['#ffffff','#aee7ff','#c0c8d8'], deco:{snow:true, snowCaps:true} },
-    { name:'Ocean Tropical', sky:['#0096c7','#48cae4','#caf0f8'], fog:0x90e0ef, hemiSky:0xcffafe, hemiGround:0x2a9d8f, sun:0xfff3d6, sunI:1.15, grass:0x52b788, rock:0xb08968, leaf:0x1b9e57, cloud:0xffffff, cloudO:0.9, palette:['#2ec4b6','#37c978','#ff7f6b','#ffd93d'], deco:{water:true, waterfall:true, birds:true} },
-    { name:'Golden Desert', sky:['#f59e0b','#fbbf24','#fef3c7'], fog:0xfcd9a0, hemiSky:0xfff3d6, hemiGround:0xb08968, sun:0xffe0a3, sunI:1.2, grass:0xe8c47a, rock:0xb07a45, leaf:0x8a9a3d, cloud:0xfff7e0, cloudO:0.8, palette:['#e8c47a','#8b5a2b','#f07800'], deco:{sunBall:true, birds:true} },
-    { name:'Neon Cyberpunk', sky:['#07031f','#1b0b4a','#3d0a63'], fog:0x1b0b4a, hemiSky:0x6a5acd, hemiGround:0x14082e, sun:0x9be7ff, sunI:0.75, grass:0x1d3a5f, rock:0x241452, leaf:0x0e7a6d, cloud:0x8a7aff, cloudO:0.35, palette:['#7c1d9e','#00c2ff','#12122e'], deco:{stars:true, rain:true} },
-    { name:'Magical Galaxy', sky:['#02020f','#141044','#3a1a72'], fog:0x141044, hemiSky:0x8a7aff, hemiGround:0x0a0620, sun:0xd8c8ff, sunI:0.85, grass:0x3a2a72, rock:0x2a1a52, leaf:0x5b4a9e, cloud:0xc9a7ff, cloudO:0.3, palette:['#5b2a9e','#2b6cb0','#ff7ae0'], deco:{stars:true, planets:true, aurora:true, fireflies:true} },
-    { name:'Sunrise Clouds', sky:['#ff9a8b','#ffb7a5','#ffe8d6'], fog:0xffd9c2, hemiSky:0xffe8d6, hemiGround:0x8a7a5a, sun:0xffd9a3, sunI:1.1, grass:0x6fbf5e, rock:0xa87a5e, leaf:0x3f9e4d, cloud:0xffffff, cloudO:0.95, palette:['#f6c453','#ffffff','#57c6ff'], deco:{sunBall:true, birds:true, plane:true} }
+    { name:'Blue Sky Islands', scenery:'islands', style:{ win:'grid', roof:'rim', facade:'balcony', material:'gloss', trim:'#ffffff', label:'Cartoon Balcony Tower' },
+      sky:['#1e9bff','#57c6ff','#bdefff'], fog:0x9fdcff, hemiSky:0xcfefff, hemiGround:0x7ab648, sun:0xfff3d6, sunI:1.15, grass:0x58c94e, rock:0x9a6a4a, leaf:0x2e9e4f, cloud:0xffffff, cloudO:0.92, palette:['#4da3ff','#ff5d8f','#37c978','#ffd93d'], deco:{birds:true} },
+    { name:'Futuristic Neon City', scenery:'neoncity', style:{ win:'strips', roof:'antenna', facade:'vstrip', material:'glass', trim:'#00e5ff', label:'Neon Glass Skyscraper' },
+      sky:['#0b1035','#1d2a7a','#3d5af1'], fog:0x1d2a7a, hemiSky:0x8fb8ff, hemiGround:0x141c3d, sun:0x9be7ff, sunI:0.85, grass:0x24365e, rock:0x1b2547, leaf:0x0e7a6d, cloud:0x9db8ff, cloudO:0.4, palette:['#1d4e89','#5b2a9e','#0b2a4a','#2b6cb0'], deco:{stars:true, skyline:true} },
+    { name:'Cyberpunk City', scenery:'cybercity', style:{ win:'diamond', roof:'crystal', facade:'hstrip', material:'neon', trim:'#ff2fd6', label:'Cyberpunk Neon Tower' },
+      sky:['#07031f','#2a0a4a','#5e0a63'], fog:0x1b0b4a, hemiSky:0x8a6aff, hemiGround:0x14082e, sun:0xff9be7, sunI:0.75, grass:0x1d3a5f, rock:0x241452, leaf:0x0e7a6d, cloud:0x8a7aff, cloudO:0.35, palette:['#2a0a4a','#12122e','#3d0a63','#0b2a3a'], deco:{stars:true, rain:true, skyline:true} },
+    { name:'Magical Fantasy', scenery:'fantasy', style:{ win:'arch', roof:'dome', facade:'columns', material:'stone', trim:'#f6c453', label:'Fantasy Castle Tower' },
+      sky:['#2a0a5e','#7c3aed','#e879f9'], fog:0xb794f6, hemiSky:0xe9d5ff, hemiGround:0x5b3a8a, sun:0xf5d0fe, sunI:1.0, grass:0x7ac74f, rock:0x6d4a9e, leaf:0x3f9e6d, cloud:0xf3e8ff, cloudO:0.85, palette:['#7c5cbf','#9b59d0','#5b8def','#c77dff'], deco:{stars:true, fireflies:true, aurora:true, crystals:true} },
+    { name:'Sunset Sky', scenery:'sunset', style:{ win:'bands', roof:'pyramid', facade:'balcony', material:'gloss', trim:'#ffd166', label:'Sunset Pyramid Tower' },
+      sky:['#3b2a6d','#c94b7c','#ff9a3d'], fog:0xffb27a, hemiSky:0xffd2a8, hemiGround:0x8a5a6a, sun:0xffb36b, sunI:1.05, grass:0x6fae4e, rock:0x8a5a52, leaf:0x4e8a3d, cloud:0xffd9c2, cloudO:0.9, palette:['#ff8c42','#e65c7a','#9b59d0','#f6c453'], deco:{sunBall:true, birds:true, water:true} },
+    { name:'Snow Mountain', scenery:'mountains', style:{ win:'arch', roof:'pyramid', facade:'columns', material:'ice', trim:'#ffffff', label:'Ice Crystal Tower' },
+      sky:['#7fb8e8','#bfe3ff','#ffffff'], fog:0xdff2ff, hemiSky:0xffffff, hemiGround:0xa8c8e0, sun:0xffffff, sunI:1.0, grass:0xf4fbff, rock:0x8fa8bc, leaf:0x2e7d6b, cloud:0xffffff, cloudO:0.95, palette:['#aee7ff','#7fd0f5','#d8f6ff','#8fb8d8'], deco:{snow:true, mountains:true} },
+    { name:'Jungle Falls', scenery:'jungle', style:{ win:'grid', roof:'dome', facade:'balcony', material:'stone', trim:'#8a5a2b', label:'Jungle Temple Tower' },
+      sky:['#0f766e','#2ec4b6','#caf0f8'], fog:0x90e0c8, hemiSky:0xcffafe, hemiGround:0x1b6b3a, sun:0xfff3d6, sunI:1.1, grass:0x2e9e4f, rock:0x6b4a3a, leaf:0x1b7a3d, cloud:0xffffff, cloudO:0.88, palette:['#37c978','#2e7d3b','#7ac74f','#c9a86a'], deco:{water:true, waterfall:true, birds:true, jungle:true, fireflies:true} },
+    { name:'Galaxy Space', scenery:'space', style:{ win:'porthole', roof:'dome', facade:'vstrip', material:'metal', trim:'#8be9ff', label:'Space Station Tower' },
+      sky:['#02020f','#141044','#3a1a72'], fog:0x141044, hemiSky:0x8a7aff, hemiGround:0x0a0620, sun:0xd8c8ff, sunI:0.85, grass:0x3a2a72, rock:0x2a1a52, leaf:0x5b4a9e, cloud:0xc9a7ff, cloudO:0.3, palette:['#2b3a67','#43548c','#5b2a9e','#1d2748'], deco:{stars:true, planets:true, aurora:true, fireflies:true} },
+    { name:'Golden City', scenery:'goldcity', style:{ win:'arch', roof:'crown', facade:'columns', material:'metal', trim:'#ffd700', label:'Luxury Golden Tower' },
+      sky:['#7a4a00','#d99a16','#ffe9a8'], fog:0xf6c453, hemiSky:0xfff3d6, hemiGround:0x8a5a1a, sun:0xffe0a3, sunI:1.2, grass:0xc9a86a, rock:0x8a6a3a, leaf:0x8a9a3d, cloud:0xfff7e0, cloudO:0.75, palette:['#f6c453','#e8a81c','#ffd98a','#c98a1c'], deco:{sunBall:true, skyline:true} },
+    { name:'Neon Night City', scenery:'nightcity', style:{ win:'strips', roof:'antenna', facade:'hstrip', material:'neon', trim:'#ff5d8f', label:'Night Neon Skyscraper' },
+      sky:['#020617','#0f2044','#2a1a5e'], fog:0x16283f, hemiSky:0x8fb8e8, hemiGround:0x14102e, sun:0xcfe4ff, sunI:0.7, grass:0x24365e, rock:0x2a2452, leaf:0x1f5c4d, cloud:0xa8c4e8, cloudO:0.45, palette:['#1a1a3e','#3d1a6e','#0b3a5e','#5e1a4a'], deco:{stars:true, moon:true, skyline:true} }
   ];
   function hslHex(h, s, l) {
     var c = new THREE.Color(); c.setHSL(((h % 360) + 360) % 360 / 360, s, l);
     return '#' + c.getHexString();
   }
+  var WIN_PATTERNS = ['grid','strips','arch','porthole','diamond','bands'];
+  var ROOF_STYLES = ['rim','pyramid','dome','antenna','crown','crystal'];
+  var FACADE_STYLES = ['balcony','vstrip','hstrip','columns'];
+  var themeCache = {};
   function themeFor(level) {
-    if (level <= 10) return THEMES[level - 1];
-    var base = THEMES[(level * 7) % 10];
-    var shift = (level * 37) % 360;
-    var names = ['Crystal Dawn','Emerald Sky','Ruby Dusk','Sapphire Mist','Amber Peaks','Violet Storm','Coral Reef Sky','Mint Aurora','Rose Nebula','Golden Hour'];
-    var t = JSON.parse(JSON.stringify(base));
-    t.name = names[level % names.length] + ' ' + level;
-    t.sky = base.sky.map(function (c) { var col = new THREE.Color(c); var hsl = {}; col.getHSL(hsl); return hslHex(hsl.h * 360 + shift, Math.min(1, hsl.s + 0.05), hsl.l); });
-    t.palette = base.palette.map(function (c) { var col = new THREE.Color(c); var hsl = {}; col.getHSL(hsl); return hslHex(hsl.h * 360 + shift, Math.max(0.35, hsl.s), clamp(hsl.l, 0.3, 0.75)); });
-    ['fog','hemiSky','hemiGround','sun','grass','rock','leaf','cloud'].forEach(function (k) {
-      var col = new THREE.Color(base[k]); var hsl = {}; col.getHSL(hsl);
-      col.setHSL(((hsl.h * 360 + shift) % 360) / 360, hsl.s, hsl.l); t[k] = col.getHex();
-    });
-    // rotate decorations so consecutive levels differ
-    var decoSets = [{stars:true,moon:true},{water:true,birds:true},{snow:true},{aurora:true,fireflies:true},{rain:true},{sunBall:true,plane:true},{planets:true,stars:true},{waterfall:true,water:true}];
-    t.deco = decoSets[level % decoSets.length];
-    if (level % 10 === 0) { t.name = '👑 Boss: ' + t.name; }
+    if (themeCache[level]) return themeCache[level];
+    var t;
+    if (level <= 10) { t = THEMES[level - 1]; }
+    else {
+      // L11-50: cycle the 10 worlds (step 7 => never the same as previous level)
+      // with hue-shifted colours AND rotated architecture, so buildings differ too
+      var base = THEMES[(level * 7) % 10];
+      var shift = (level * 37) % 360, cycle = Math.floor((level - 1) / 10);
+      var names = ['Crystal Dawn','Emerald Sky','Ruby Dusk','Sapphire Mist','Amber Peaks','Violet Storm','Coral Reef Sky','Mint Aurora','Rose Nebula','Golden Hour'];
+      t = JSON.parse(JSON.stringify(base));
+      t.name = names[level % names.length] + ' ' + base.name;
+      t.sky = base.sky.map(function (c) { var col = new THREE.Color(c); var hsl = {}; col.getHSL(hsl); return hslHex(hsl.h * 360 + shift, Math.min(1, hsl.s + 0.05), hsl.l); });
+      t.palette = base.palette.map(function (c) { var col = new THREE.Color(c); var hsl = {}; col.getHSL(hsl); return hslHex(hsl.h * 360 + shift, Math.max(0.35, hsl.s), clamp(hsl.l, 0.3, 0.75)); });
+      ['fog','hemiSky','hemiGround','sun','grass','rock','leaf','cloud'].forEach(function (k) {
+        var col = new THREE.Color(base[k]); var hsl = {}; col.getHSL(hsl);
+        col.setHSL(((hsl.h * 360 + shift) % 360) / 360, hsl.s, hsl.l); t[k] = col.getHex();
+      });
+      var trimCol = new THREE.Color(base.style.trim); var th = {}; trimCol.getHSL(th);
+      t.style = {
+        win: WIN_PATTERNS[(WIN_PATTERNS.indexOf(base.style.win) + cycle) % WIN_PATTERNS.length],
+        roof: ROOF_STYLES[(ROOF_STYLES.indexOf(base.style.roof) + cycle) % ROOF_STYLES.length],
+        facade: FACADE_STYLES[(FACADE_STYLES.indexOf(base.style.facade) + cycle) % FACADE_STYLES.length],
+        material: base.style.material,
+        trim: th.s < 0.15 ? base.style.trim : hslHex(th.h * 360 + shift, Math.max(0.5, th.s), clamp(th.l, 0.35, 0.7)),
+        label: base.style.label + ' Mk.' + (cycle + 1)
+      };
+      if (level % 10 === 0) t.name = '👑 Boss: ' + t.name;
+    }
+    themeCache[level] = t;
     return t;
   }
   var activeTheme = null, themeFrom = null, themeTo = null, themeBlend = 1;
@@ -1262,7 +1385,8 @@
     // premium skins keep identity via window/glow; level palette drives block colours
     return t.palette;
   }
-  function applyThemeColors(t, k) {
+  var scenerySwapped = true;
+  function applyThemeColors(t, k, withScenery) {
     // k=1 fully t; blend handled by caller lerping into a temp theme
     document.body.style.background = 'linear-gradient(180deg,' + t.sky[0] + ' 0%,' + t.sky[1] + ' 55%,' + t.sky[2] + ' 100%)';
     if (!scene.fog) scene.fog = new THREE.Fog(t.fog, 34, 95);
@@ -1278,17 +1402,7 @@
     windowDarkness = clamp(windowDarkness, 0, 1);
     refreshWindowGlow(); refreshEdges();
     if (t.palette && t.palette[0]) glowLight.color.set(t.palette[0]).lerp(new THREE.Color(0xffd98a), 0.55);
-    if (stars) stars.material.opacity = t.deco.stars ? 0.95 : 0;
-    planets.forEach(function (p) { if (p.geometry && p.geometry.type === 'SphereGeometry') p.visible = !!t.deco.planets; });
-    if (extras.moon) extras.moon.visible = !!t.deco.moon;
-    if (extras.sunBall) extras.sunBall.visible = !!t.deco.sunBall;
-    if (extras.water) extras.water.visible = !!t.deco.water;
-    if (extras.waterfall) extras.waterfall.visible = !!t.deco.waterfall;
-    if (extras.aurora) extras.aurora.visible = !!t.deco.aurora;
-    if (extras.fireflies) extras.fireflies.visible = !!t.deco.fireflies;
-    if (extras.birds) extras.birds.visible = !!t.deco.birds;
-    weatherMode = t.deco.rain ? 'rain' : t.deco.snow ? 'snow' : null;
-    if (extras.weather) extras.weather.visible = !!weatherMode;
+    if (withScenery) applyScenery(t);
   }
   function lerpTheme(a, b, k) {
     var t = JSON.parse(JSON.stringify(b));
@@ -1301,12 +1415,53 @@
     t.cloudO = a.cloudO + (b.cloudO - a.cloudO) * k;
     return t;
   }
+  function applyScenery(t) {
+    scenerySwapped = true;
+    if (stars) stars.material.opacity = t.deco.stars ? 0.95 : 0;
+    planets.forEach(function (pl) { if (pl.geometry && pl.geometry.type === 'SphereGeometry') pl.visible = !!t.deco.planets; });
+    if (extras.planetRing) extras.planetRing.visible = !!t.deco.planets;
+    if (extras.moon) extras.moon.visible = !!t.deco.moon;
+    if (extras.sunBall) extras.sunBall.visible = !!t.deco.sunBall;
+    if (extras.water) extras.water.visible = !!t.deco.water;
+    if (extras.waterfall) extras.waterfall.visible = !!t.deco.waterfall;
+    if (extras.aurora) extras.aurora.visible = !!t.deco.aurora;
+    if (extras.fireflies) extras.fireflies.visible = !!t.deco.fireflies;
+    if (extras.birds) extras.birds.visible = !!t.deco.birds;
+    weatherMode = t.deco.rain ? 'rain' : t.deco.snow ? 'snow' : null;
+    if (extras.weather) extras.weather.visible = !!weatherMode;
+    // pooled scenery groups per environment family
+    if (extras.skyline) {
+      extras.skyline.visible = !!t.deco.skyline && glowEnabled && !autoShed;
+      if (extras.skyline.visible) recolourSkyline(t);
+    }
+    if (extras.mountains) extras.mountains.visible = !!t.deco.mountains;
+    if (extras.jungle) extras.jungle.visible = !!t.deco.jungle;
+    if (extras.crystals) extras.crystals.visible = !!t.deco.crystals;
+    // roof decoration colour follows level trim
+    if (styleDecorMats.trim) styleDecorMats.trim.color.set(t.style ? t.style.trim : '#ffffff');
+    if (styleDecorMats.trimGlow) { styleDecorMats.trimGlow.color.set(t.style ? t.style.trim : '#ffffff');
+      styleDecorMats.trimGlow.emissive.set(t.style ? t.style.trim : '#ffffff'); }
+  }
+  var SKYLINE_TINTS = {
+    neoncity: ['#2b6cb0','#5b2a9e','#1d4e89','#7c3aed'], cybercity: ['#3d0a63','#0b2a3a','#5e0a4a','#12122e'],
+    goldcity: ['#c98a1c','#e8a81c','#a8741a','#f6c453'], nightcity: ['#1a1a3e','#3d1a6e','#0b3a5e','#2a0a4a']
+  };
+  function recolourSkyline(t) {
+    var tints = SKYLINE_TINTS[t.scenery] || SKYLINE_TINTS.nightcity;
+    var col = new THREE.Color();
+    for (var i = 0; i < extras.skyline.count; i++) {
+      col.set(tints[i % tints.length]);
+      if (t.scenery !== 'goldcity' && t.palette) col.lerp(new THREE.Color(t.palette[i % t.palette.length]), 0.35);
+      extras.skyline.setColorAt(i, col);
+    }
+    if (extras.skyline.instanceColor) extras.skyline.instanceColor.needsUpdate = true;
+  }
   function applyLevelTheme(level, instant) {
     var t = themeFor(Math.max(1, level));
     if (instant || !activeTheme || save.settings2.reducedMotion) {
-      activeTheme = t; themeBlend = 1; applyThemeColors(t, 1);
+      activeTheme = t; themeBlend = 1; applyThemeColors(t, 1, true);
     } else {
-      themeFrom = activeTheme; themeTo = t; themeBlend = 0; activeTheme = t;
+      themeFrom = activeTheme; themeTo = t; themeBlend = 0; activeTheme = t; scenerySwapped = false;
     }
     return t;
   }
@@ -1374,6 +1529,67 @@
     var wGeo = new THREE.BufferGeometry(); wGeo.setAttribute('position', new THREE.BufferAttribute(wPos, 3));
     var weather = new THREE.Points(wGeo, new THREE.PointsMaterial({ color: 0xcfe8ff, size: 0.16, transparent: true, opacity: 0.8, depthWrite: false }));
     weather.visible = false; weather.frustumCulled = false; worldGroup.add(weather); extras.weather = weather;
+    // distant city skyline (instanced, one draw call, lit-window texture)
+    var skyCv = document.createElement('canvas'); skyCv.width = 64; skyCv.height = 128;
+    var sg = skyCv.getContext('2d'); sg.fillStyle = '#ffffff'; sg.fillRect(0, 0, 64, 128);
+    var srnd = seededRand(777);
+    for (var wy = 0; wy < 10; wy++) for (var wx = 0; wx < 4; wx++) {
+      sg.fillStyle = srnd() > 0.45 ? (srnd() > 0.3 ? '#ffd166' : '#8be9ff') : 'rgba(20,24,48,0.85)';
+      sg.fillRect(6 + wx * 15, 8 + wy * 12, 8, 7);
+    }
+    var skyTex = new THREE.CanvasTexture(skyCv);
+    if (THREE.SRGBColorSpace !== undefined) skyTex.colorSpace = THREE.SRGBColorSpace;
+    var skyline = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1),
+      new THREE.MeshStandardMaterial({ map: skyTex, emissive: 0xffffff, emissiveMap: skyTex, emissiveIntensity: 0.55, roughness: 0.6 }), 30);
+    var dummy = new THREE.Object3D(), srnd2 = seededRand(4242);
+    for (var bi = 0; bi < 30; bi++) {
+      var bang = Math.PI * (0.72 + (bi / 29) * 1.05) + (srnd2() - 0.5) * 0.06; // background arc (away from camera)
+      var bdist = 27 + srnd2() * 13, bh = 5 + srnd2() * 11, bw = 2.4 + srnd2() * 2.2;
+      dummy.position.set(Math.cos(bang) * bdist, bh / 2 - 6.5, Math.sin(bang) * bdist);
+      dummy.scale.set(bw, bh, bw); dummy.rotation.y = -bang; dummy.updateMatrix();
+      skyline.setMatrixAt(bi, dummy.matrix);
+    }
+    skyline.visible = false; worldGroup.add(skyline); extras.skyline = skyline;
+    // snow mountains ring
+    var mountains = new THREE.Group();
+    var mRock = mat(0x7a94ac), mSnow = mat(0xffffff);
+    for (var mi = 0; mi < 7; mi++) {
+      var mang = Math.PI * (0.75 + (mi / 6) * 1.0), mdist = 30 + (mi % 3) * 6, mh = 9 + (mi % 4) * 3.5;
+      var cone = new THREE.Mesh(new THREE.ConeGeometry(5.5, mh, 7), mRock);
+      cone.position.set(Math.cos(mang) * mdist, mh / 2 - 6, Math.sin(mang) * mdist); mountains.add(cone);
+      var cap = new THREE.Mesh(new THREE.ConeGeometry(2.1, mh * 0.38, 7), mSnow);
+      cap.position.set(cone.position.x, mh - 6 - mh * 0.19 + 0.4, cone.position.z); mountains.add(cap);
+    }
+    mountains.visible = false; worldGroup.add(mountains); extras.mountains = mountains;
+    // dense jungle trees around the island
+    var jungle = new THREE.Group();
+    for (var ji = 0; ji < 12; ji++) {
+      var jang = ji / 12 * Math.PI * 2 + 0.3, jdist = 5.6 + (ji % 3) * 1.1;
+      var jtree = new THREE.Group();
+      var jtrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 1.1, 7), islandMats.trunk);
+      jtrunk.position.y = 0.55; jtree.add(jtrunk);
+      var jleaf = new THREE.Mesh(new THREE.SphereGeometry(0.85, 10, 8), ji % 2 ? islandMats.leaf : islandMats.leaf2);
+      jleaf.position.y = 1.6; jleaf.scale.y = 1.25; jtree.add(jleaf);
+      var jleaf2 = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), islandMats.leaf2);
+      jleaf2.position.set(0.5, 1.15, 0.3); jtree.add(jleaf2);
+      jtree.position.set(Math.cos(jang) * jdist, -0.4, Math.sin(jang) * jdist);
+      jungle.add(jtree);
+    }
+    jungle.visible = false; worldGroup.add(jungle); extras.jungle = jungle;
+    // fantasy crystals on the island rim
+    var crystals = new THREE.Group();
+    var cryMat = mat(0xc9a7ff, { emissive: 0x9b59d0, emissiveIntensity: 0.8, transparent: true, opacity: 0.9 });
+    [[-4.1, 0.6],[4.2, -0.8],[-2.8, 3.4],[3.1, 3.2],[0.6, -4.3]].forEach(function (pos, i) {
+      var cry = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.3 + (i % 3) * 0.4, 6), cryMat);
+      cry.position.set(pos[0], 0.5, pos[1]); cry.rotation.z = (i % 2 ? 0.22 : -0.18); crystals.add(cry);
+    });
+    crystals.visible = false; worldGroup.add(crystals); extras.crystals = crystals;
+    // planet ring (space)
+    var ring = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.32, 8, 40),
+      mat(0xffd1ff, { emissive: 0xb45cff, emissiveIntensity: 0.4, transparent: true, opacity: 0.85 }));
+    ring.position.set(-26, 20, -34); ring.rotation.x = Math.PI / 2.4; ring.visible = false;
+    worldGroup.add(ring); extras.planetRing = ring;
+    buildStyleDecor();
     // moving obstacle rock
     obstacle = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55), mat(0x8a6a52));
     obstacle.castShadow = true; obstacle.visible = false; scene.add(obstacle);
@@ -1391,6 +1607,60 @@
       spike.position.set(Math.cos(ang) * 0.5, 0.45, Math.sin(ang) * 0.5); topper.add(spike);
     }
     topper.visible = false; scene.add(topper);
+  }
+
+  /* ----- roof style decorations (pooled, follow the moving block) ----- */
+  var styleDecor = {}, styleDecorMats = {};
+  function buildStyleDecor() {
+    styleDecorMats.trim = mat(0xffffff, { roughness: 0.35, metalness: 0.3 });
+    styleDecorMats.trimGlow = mat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.85, roughness: 0.3 });
+    styleDecorMats.metal = mat(0xd8dee8, { roughness: 0.25, metalness: 0.8 });
+    // pyramid cap
+    var pyr = new THREE.Mesh(new THREE.ConeGeometry(0.72, 0.55, 4), styleDecorMats.trim);
+    pyr.rotation.y = Math.PI / 4; pyr.castShadow = true; scene.add(pyr); styleDecor.pyramid = pyr;
+    // dome cap
+    var dome = new THREE.Mesh(new THREE.SphereGeometry(0.55, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), styleDecorMats.trimGlow);
+    dome.castShadow = true; scene.add(dome); styleDecor.dome = dome;
+    // antenna + beacon
+    var ant = new THREE.Group();
+    var mast = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 1.15, 6), styleDecorMats.metal);
+    mast.position.y = 0.57; ant.add(mast);
+    var beacon = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), mat(0xff4757, { emissive: 0xff4757, emissiveIntensity: 1.2 }));
+    beacon.position.y = 1.22; ant.add(beacon); ant.userData.beacon = beacon;
+    scene.add(ant); styleDecor.antenna = ant;
+    // crown
+    var crown = new THREE.Group();
+    var cbase = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.58, 0.34, 12), styleDecorMats.trimGlow);
+    cbase.position.y = 0.17; crown.add(cbase);
+    for (var ci = 0; ci < 5; ci++) {
+      var cspike = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.5, 6), styleDecorMats.trimGlow);
+      var cang = ci / 5 * Math.PI * 2;
+      cspike.position.set(Math.cos(cang) * 0.45, 0.58, Math.sin(cang) * 0.45); crown.add(cspike);
+    }
+    scene.add(crown); styleDecor.crown = crown;
+    // crystal spikes
+    var cry = new THREE.Group();
+    [[0, 0.95, 0], [-0.42, 0.6, 0.25], [0.42, 0.7, -0.2]].forEach(function (sp) {
+      var spike = new THREE.Mesh(new THREE.ConeGeometry(0.24, sp[1], 6), styleDecorMats.trimGlow);
+      spike.position.set(sp[0], sp[1] / 2, sp[2]); spike.rotation.z = sp[0] * 0.35; cry.add(spike);
+    });
+    scene.add(cry); styleDecor.crystal = cry;
+    for (var k in styleDecor) styleDecor[k].visible = false;
+  }
+  function styleDecorTick() {
+    var roof = currentStyle().roof;
+    for (var k in styleDecor) styleDecor[k].visible = false;
+    if (!moving || (state !== 'playing' && state !== 'dropping') || !glowEnabled) return;
+    var g = styleDecor[roof];
+    if (!g) return; // 'rim' style = glowing rim only, no mesh
+    g.visible = true;
+    g.position.set(moving.mesh.position.x, moving.mesh.position.y + BLOCK_H / 2 + (roof === 'pyramid' ? 0.27 : 0), moving.mesh.position.z);
+    if (roof === 'pyramid') g.scale.set(moving.w, 1, moving.d);
+    else if (roof === 'dome') g.scale.set(moving.w * 0.92, 1, moving.d * 0.92);
+    else g.scale.set(1, 1, 1);
+    if (roof === 'antenna' && g.userData.beacon)
+      g.userData.beacon.material.emissiveIntensity = 0.7 + Math.sin(idleT * 6) * 0.6;
+    if (roof === 'crystal' || roof === 'crown') g.rotation.y = idleT * 0.7;
   }
 
   /* ----- modifiers per level ----- */
@@ -1590,7 +1860,13 @@
     checkAchievements();
   }
   function onLevelComplete() {
-    // celebration fireworks + milestone messages
+    // LEVEL COMPLETED animation + fireworks + camera sweep
+    var b = $('level-banner');
+    b.innerHTML = '🎉 LEVEL ' + currentLevel + ' COMPLETED!<small>' + themeFor(currentLevel).name + ' cleared!</small>';
+    b.classList.remove('hidden');
+    b.style.animation = 'none'; void b.offsetWidth; b.style.animation = '';
+    setTimeout(function () { b.classList.add('hidden'); }, 2400);
+    camSweep = 1;
     fireworks();
     if (currentLevel % 10 === 0) {
       toast('🏆 ' + currentLevel + ' levels done! Boss reward +150 coins!');
@@ -1782,6 +2058,8 @@
     $('preview-body').innerHTML =
       '🎯 Target height: <b>' + levelTarget(level) + ' blocks</b> (' + bandOf(level) + ')<br>' +
       '🎨 Building colours: ' + t.palette.map(function (c) { return '<span style="display:inline-block;width:18px;height:18px;border-radius:5px;background:' + c + ';vertical-align:middle;border:2px solid #fff"></span>'; }).join(' ') + '<br>' +
+      '🏙️ Building style: <b>' + t.style.label + '</b> (' + t.style.win + ' windows · ' + t.style.roof + ' roof · ' + t.style.material + ')<br>' +
+      '🌍 Environment: <b>' + t.name + '</b><br>' +
       '🪙 Completion reward: <b>' + (40 + level * 4 + (level % 10 === 0 ? 150 : 0)) + ' coins</b><br>' +
       (mods.list.length ? '⚠️ Challenges:<br>' + mods.list.join('<br>') : '✅ No special challenges — just build!');
     applyLevelTheme(level, false);
@@ -1817,18 +2095,15 @@
   /* ----- per-frame upgrade tick ----- */
   var meteorTimer = 6, planeTimer = 14, lightningTimer = 5;
   function upgradeTick(dt) {
-    // theme crossfade
+    // theme crossfade; scenery groups swap at the midpoint so the change is smooth
     if (themeBlend < 1 && themeFrom && themeTo) {
       themeBlend = Math.min(1, themeBlend + dt / 1.2);
-      applyThemeColors(lerpTheme(themeFrom, themeTo, themeBlend), 1);
+      applyThemeColors(lerpTheme(themeFrom, themeTo, themeBlend), 1, false);
+      if (themeBlend >= 0.5 && !scenerySwapped) applyScenery(themeTo);
     }
+    styleDecorTick();
     windPhase += dt;
-    // camera shake (applied after main camera set? offset here pre-render next frame via position add)
-    if (camShake > 0.001) {
-      camera.position.x += (Math.random() - 0.5) * camShake;
-      camera.position.y += (Math.random() - 0.5) * camShake;
-      camShake *= Math.pow(0.02, dt);
-    }
+    if (camSweep > 0) camSweep = Math.max(0, camSweep - dt / 1.6);
     // rotating block visual
     if (moving && runMods.rotating && state === 'playing') moving.mesh.rotation.y = Math.sin(idleT * 2.2) * 0.35;
     else if (moving) moving.mesh.rotation.y = 0;
@@ -1942,6 +2217,24 @@
           replayIdx++;
         }
       }
+    }
+  }
+
+  var camSweep = 0; // 1 -> 0 during level-complete camera sweep
+  function cameraFx(dt) {
+    if (camSweep > 0 && !save.settings2.reducedMotion) {
+      var ang = Math.sin((1 - camSweep) * Math.PI) * 0.55; // swing out and back
+      var px = camera.position.x, pz = camera.position.z;
+      var cos = Math.cos(ang), sin = Math.sin(ang);
+      camera.position.x = px * cos - pz * sin;
+      camera.position.z = px * sin + pz * cos;
+      camera.position.y += Math.sin((1 - camSweep) * Math.PI) * 1.6;
+      camera.lookAt(0, camY - 0.4, 0);
+    }
+    if (camShake > 0.001) {
+      camera.position.x += (Math.random() - 0.5) * camShake;
+      camera.position.y += (Math.random() - 0.5) * camShake;
+      camShake *= Math.pow(0.02, dt);
     }
   }
 
