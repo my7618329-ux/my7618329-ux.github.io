@@ -132,19 +132,22 @@
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   if (THREE.SRGBColorSpace !== undefined) renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.24;
   var scene = new THREE.Scene();
   var camera = new THREE.PerspectiveCamera(46, 1, 0.1, 220);
-  var hemi = new THREE.HemisphereLight(0xcfefff, 0x7ab648, 0.95); scene.add(hemi);
-  var sun = new THREE.DirectionalLight(0xfff3d6, 1.15);
+  var hemi = new THREE.HemisphereLight(0xcfefff, 0x7ab648, 0.52); // low ambient so sun shadows read clearly scene.add(hemi);
+  var sun = new THREE.DirectionalLight(0xfff3d6, 2.15); // strong key light vs low hemi = visible cast shadows
   sun.position.set(9, 16, 7); sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  sun.shadow.camera.left = -9; sun.shadow.camera.right = 9;
-  sun.shadow.camera.top = 14; sun.shadow.camera.bottom = -6;
-  sun.shadow.camera.far = 60; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02; sun.shadow.radius = 4;
+  sun.shadow.mapSize.set(1024, 1024); // 2048 on High (applyQuality), off on Low
+  // tight symmetric frustum around the tower top (sun follows it in lightingTick):
+  // the old wide/asymmetric box spread 1024px over ~20 units and blurred shadows away
+  sun.shadow.camera.left = -7.5; sun.shadow.camera.right = 7.5;
+  sun.shadow.camera.top = 7.5; sun.shadow.camera.bottom = -7.5;
+  sun.shadow.camera.near = 1; sun.shadow.camera.far = 45;
+  sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.015; sun.shadow.radius = 2;
   scene.add(sun); scene.add(sun.target);
   // pooled warm glow light that follows the tower top (single light, cheap)
-  var glowLight = new THREE.PointLight(0xffd98a, 8, 16, 1.7);
+  var glowLight = new THREE.PointLight(0xffc46b, 16, 22, 1.35);
   glowLight.position.set(0, 4, 0); scene.add(glowLight);
   var glowBurst = 0, windowDarkness = 0.15, glowEnabled = true;
 
@@ -158,16 +161,16 @@
     clouds = []; planets = [];
     islandMats.grass = mat(0x58c94e); islandMats.rock = mat(0x9a6a4a); islandMats.cloud = mat(0xffffff, { transparent: true, opacity: 0.92 });
     var top = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.1, 0.9, 28), islandMats.grass);
-    top.position.y = -0.45; top.receiveShadow = true; worldGroup.add(top);
+    top.position.y = -0.45; top.receiveShadow = true; top.castShadow = true; worldGroup.add(top);
     var rock = new THREE.Mesh(new THREE.ConeGeometry(4.05, 5.2, 28), islandMats.rock);
-    rock.rotation.x = Math.PI; rock.position.y = -3.5; worldGroup.add(rock);
+    rock.rotation.x = Math.PI; rock.position.y = -3.5; rock.receiveShadow = true; worldGroup.add(rock);
     var trunkM = mat(0x7a4a26), leafM = mat(0x2e9e4f), leaf2M = mat(0x37c978);
     islandMats.trunk = trunkM; islandMats.leaf = leafM; islandMats.leaf2 = leaf2M; islandMats.trees = [];
     [[-3.4,-2.6],[3.5,-2.4],[-3.7,1.8],[3.8,2.0],[0.4,-4.0]].forEach(function (pos, i) {
       var tree = new THREE.Group();
-      var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.18, 0.7, 8), trunkM); trunk.position.y = 0.35; tree.add(trunk);
+      var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.18, 0.7, 8), trunkM); trunk.position.y = 0.35; trunk.castShadow = true; tree.add(trunk);
       var leaf = new THREE.Mesh(new THREE.SphereGeometry(0.62, 12, 10), i % 2 ? leafM : leaf2M);
-      leaf.position.y = 1.15; leaf.castShadow = true; tree.add(leaf);
+      leaf.position.y = 1.15; leaf.castShadow = true; leaf.receiveShadow = true; tree.add(leaf);
       tree.position.set(pos[0], 0, pos[1]); worldGroup.add(tree); islandMats.trees.push(tree);
     });
     // distant floating islands
@@ -217,7 +220,7 @@
     document.body.classList.add('world-' + id);
     scene.fog = new THREE.Fog(w.fog, 34, 95);
     hemi.color.setHex(w.hemiSky); hemi.groundColor.setHex(w.hemiGround);
-    sun.color.setHex(w.sun); sun.intensity = w.sunI;
+    sun.color.setHex(w.sun); sun.intensity = w.sunI * 1.9; hemi.intensity = 0.52;
     windowDarkness = clamp(1.22 - w.sunI, 0.08, 0.9); refreshWindowGlow();
     if (islandMats.grass) {
       islandMats.grass.color.setHex(w.grass); islandMats.rock.color.setHex(w.rock);
@@ -254,21 +257,36 @@
     e.fillStyle = '#000000'; e.fillRect(0, 0, 256, 256);
     // windows: mixed warm yellow / white / coloured lit + a few dark
     var rnd = seededRand(1234 + colorIdx * 977 + skin.id.length * 131);
-    var litCols = ['#ffd98a', '#fff3c4', '#ffffff', skin.win, cols[(colorIdx + 1) % cols.length]];
+    var litCols = ['#ffb020', '#ffcf3f', '#ff9d2e', '#fff7d6', '#38e8ff', skin.win]; // saturated amber/white/cyan, visible in daylight
     for (var r = 0; r < 2; r++) for (var c = 0; c < 3; c++) {
       var x = 34 + c * 72, y = 52 + r * 92, roll = rnd();
-      var lit = roll > 0.22;
+      var lit = roll > 0.12;
       var wc = litCols[Math.floor(rnd() * litCols.length)];
+      if (lit) { // warm halo baked around the window (colour + emissive maps)
+        var halo = g.createRadialGradient(x + 22, y + 29, 4, x + 22, y + 29, 52);
+        halo.addColorStop(0, 'rgba(255,190,80,0.55)'); halo.addColorStop(1, 'rgba(255,190,80,0)');
+        g.fillStyle = halo; g.fillRect(x - 30, y - 24, 104, 106);
+        var ehalo = e.createRadialGradient(x + 22, y + 29, 4, x + 22, y + 29, 54);
+        ehalo.addColorStop(0, wc); ehalo.addColorStop(0.55, 'rgba(255,170,60,0.45)'); ehalo.addColorStop(1, 'rgba(0,0,0,0)');
+        e.fillStyle = ehalo; e.fillRect(x - 32, y - 26, 108, 110);
+      }
       g.fillStyle = 'rgba(0,0,0,0.30)'; roundRect(g, x - 4, y - 4, 52, 66, 8); g.fill();
       g.fillStyle = lit ? wc : '#22344d'; roundRect(g, x, y, 44, 58, 6); g.fill();
+      if (lit) { var core = g.createLinearGradient(x, y, x, y + 58);
+        core.addColorStop(0, 'rgba(255,255,240,0.95)'); core.addColorStop(0.5, 'rgba(255,230,160,0.35)'); core.addColorStop(1, 'rgba(255,160,40,0.15)');
+        g.fillStyle = core; roundRect(g, x + 3, y + 3, 38, 52, 5); g.fill(); }
       g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillRect(x + 5, y + 5, 15, 48);
       g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(x + 20, y, 4, 58); g.fillRect(x, y + 27, 44, 4);
       if (lit) {
-        e.fillStyle = wc; roundRect(e, x, y, 44, 58, 6); e.fill();
-        e.fillStyle = 'rgba(255,255,255,0.85)'; e.fillRect(x + 5, y + 5, 15, 48);
-        e.fillStyle = 'rgba(0,0,0,0.35)'; e.fillRect(x + 20, y, 4, 58); e.fillRect(x, y + 27, 44, 4);
+        e.shadowColor = wc; e.shadowBlur = 22; // emissive bloom baked into the map
+        e.fillStyle = wc; roundRect(e, x, y, 44, 58, 6); e.fill(); e.fill();
+        e.shadowBlur = 0;
+        e.fillStyle = '#fffbe8'; roundRect(e, x + 6, y + 6, 32, 46, 5); e.fill();
+        e.fillStyle = 'rgba(0,0,0,0.30)'; e.fillRect(x + 20, y, 4, 58); e.fillRect(x, y + 27, 44, 4);
       }
     }
+    e.fillStyle = skin.roof; e.fillRect(0, 0, 256, 14); // glowing roof trim line
+    e.fillStyle = 'rgba(255,255,255,0.9)'; e.fillRect(0, 0, 256, 4);
     // baked ambient occlusion at block bottom
     var ao = g.createLinearGradient(0, 196, 0, 256);
     ao.addColorStop(0, 'rgba(0,0,0,0)'); ao.addColorStop(1, 'rgba(0,0,0,0.38)');
@@ -286,15 +304,18 @@
     var g = cv.getContext('2d');
     g.fillStyle = skin.roof; g.fillRect(0, 0, 128, 128);
     var streak = g.createLinearGradient(0, 0, 128, 128);
-    streak.addColorStop(0, 'rgba(255,255,255,0.55)'); streak.addColorStop(0.4, 'rgba(255,255,255,0.05)');
-    streak.addColorStop(0.65, 'rgba(255,255,255,0.35)'); streak.addColorStop(1, 'rgba(0,0,0,0.14)');
+    streak.addColorStop(0, 'rgba(255,255,255,0.85)'); streak.addColorStop(0.32, 'rgba(255,255,255,0.10)');
+    streak.addColorStop(0.52, 'rgba(255,255,255,0.65)'); streak.addColorStop(0.72, 'rgba(255,255,255,0.08)');
+    streak.addColorStop(1, 'rgba(0,0,0,0.16)');
     g.fillStyle = streak; g.fillRect(0, 0, 128, 128);
-    g.strokeStyle = 'rgba(255,255,255,0.65)'; g.lineWidth = 5; g.strokeRect(3, 3, 122, 122);
+    g.fillStyle = 'rgba(255,255,255,0.75)'; // hard specular band across the roof
+    g.beginPath(); g.moveTo(0, 92); g.lineTo(128, 18); g.lineTo(128, 44); g.lineTo(0, 118); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineWidth = 7; g.strokeRect(3, 3, 122, 122);
     var tex = new THREE.CanvasTexture(cv);
     if (THREE.SRGBColorSpace !== undefined) tex.colorSpace = THREE.SRGBColorSpace;
     textureCache[key] = tex; return tex;
   }
-  function windowGlowIntensity(skin) { return 0.38 + skin.glow * 0.55 + windowDarkness * 1.05; }
+  function windowGlowIntensity(skin) { return 1.05 + skin.glow * 0.85 + windowDarkness * 1.6; } // ~1.2 by day, ~2.6 at night
   function refreshWindowGlow() {
     for (var k in sideMatCache) {
       var entry = sideMatCache[k];
@@ -312,7 +333,32 @@
     return 'rgb(' + r + ',' + gg + ',' + b + ')';
   }
   var blockGeo = new THREE.BoxGeometry(1, 1, 1);
-  var edgeGeo = new THREE.EdgesGeometry(blockGeo);
+  // Neon rim as merged thin-box strips (LineBasicMaterial is always 1px and invisible
+  // on phones). One merged geometry per block size = 1 draw call, cached by size.
+  var edgeGeoCache = {};
+  function neonEdgeGeo(w, d) {
+    var key = Math.round(w * 20) + 'x' + Math.round(d * 20);
+    if (edgeGeoCache[key]) return edgeGeoCache[key];
+    var t = 0.06, tx = t / Math.max(w, 0.2), tz = t / Math.max(d, 0.2), ty = t / BLOCK_H;
+    var specs = [];
+    [0.5, -0.5].forEach(function (zz) { specs.push([1.02, ty, tz, 0, 0.5, zz]); specs.push([1.02, ty, tz, 0, -0.5, zz]); });
+    [0.5, -0.5].forEach(function (xx) { specs.push([tx, ty, 1.02, xx, 0.5, 0]); specs.push([tx, ty, 1.02, xx, -0.5, 0]); });
+    [0.5, -0.5].forEach(function (xx) { [0.5, -0.5].forEach(function (zz) { specs.push([tx, 1.02, tz, xx, 0, zz]); }); });
+    var pos = [], nor = [], idx = [], off = 0, m4 = new THREE.Matrix4();
+    specs.forEach(function (sp) {
+      var bg = new THREE.BoxGeometry(sp[0], sp[1], sp[2]);
+      m4.makeTranslation(sp[3], sp[4], sp[5]); bg.applyMatrix4(m4);
+      var pa = bg.attributes.position.array, na = bg.attributes.normal.array, ia = bg.index.array;
+      for (var i = 0; i < pa.length; i++) { pos.push(pa[i]); nor.push(na[i]); }
+      for (var j = 0; j < ia.length; j++) idx.push(ia[j] + off);
+      off += pa.length / 3; bg.dispose();
+    });
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    geo.setIndex(idx);
+    edgeGeoCache[key] = geo; return geo;
+  }
   function makeBlock(w, d, colorIdx, opts) {
     opts = opts || {};
     var skin = skinById(save.skin);
@@ -325,27 +371,29 @@
       sideMatCache[sideKey] = { skin: skin, mat: new THREE.MeshStandardMaterial({
         map: texs.map, emissive: 0xffffff, emissiveMap: texs.emissiveMap,
         emissiveIntensity: windowGlowIntensity(skin),
-        roughness: opts.glass ? 0.08 : 0.3, metalness: 0.14,
+        roughness: opts.glass ? 0.05 : 0.17, metalness: 0.24, envMapIntensity: 1.5,
         transparent: !!(opts.ghost || opts.glass), opacity: opts.ghost ? 0.35 : opts.glass ? 0.72 : 1 }) };
     }
     var side = sideMatCache[sideKey].mat;
     if (!roofMatCache[skin.id]) {
       roofMatCache[skin.id] = new THREE.MeshStandardMaterial({
         map: roofTexture(skin), color: 0xffffff,
-        emissive: new THREE.Color(skin.roof), emissiveIntensity: 0.12 + skin.glow * 0.3,
-        roughness: 0.16, metalness: 0.28 });
+        emissive: new THREE.Color(skin.roof), emissiveIntensity: 0.3 + skin.glow * 0.5,
+        roughness: 0.07, metalness: 0.45, envMapIntensity: 1.6 });
     }
     var top = roofMatCache[skin.id];
     var mesh = new THREE.Mesh(blockGeo, [side, side, top, top, side, side]);
     mesh.scale.set(w, BLOCK_H, d);
     mesh.castShadow = true; mesh.receiveShadow = true;
-    // neon edge glow (shared geometry; material cloned per block for fade)
+    // neon edge glow strips (material cloned per block for age fade)
     var cols = palette || skin.colors;
-    var edgeCol = new THREE.Color(cols[colorIdx % cols.length]).lerp(new THREE.Color(0xffffff), 0.45);
-    var edge = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({
-      color: edgeCol, transparent: true, opacity: 0.85,
+    var edgeCol = new THREE.Color(cols[colorIdx % cols.length]);
+    if (edgeCol.getHSL({}).l < 0.35) edgeCol.lerp(new THREE.Color(0x38e8ff), 0.55); // dark palettes get cyan neon
+    else edgeCol.lerp(new THREE.Color(0xffffff), 0.18);
+    var edge = new THREE.Mesh(neonEdgeGeo(w, d), new THREE.MeshBasicMaterial({
+      color: edgeCol, transparent: true, opacity: 1,
       blending: THREE.AdditiveBlending, depthWrite: false }));
-    edge.scale.set(1.012, 1.012, 1.012);
+    edge.renderOrder = 3;
     mesh.add(edge); mesh.userData.edge = edge;
     return mesh;
   }
@@ -355,12 +403,12 @@
     for (var i = 0; i < n; i++) {
       var ed = layers[i].mesh.userData.edge; if (!ed) continue;
       var age = n - 1 - i;
-      ed.visible = glowEnabled && age < 15;
-      if (ed.visible) ed.material.opacity = 0.85 * (1 - age / 16) * (0.55 + windowDarkness * 0.45);
+      ed.visible = glowEnabled && age < 12;
+      if (ed.visible) ed.material.opacity = Math.min(1, (1 - age / 14) * (0.95 + windowDarkness * 0.35));
     }
     if (moving && moving.mesh.userData.edge) {
       moving.mesh.userData.edge.visible = glowEnabled;
-      moving.mesh.userData.edge.material.opacity = 0.95;
+      moving.mesh.userData.edge.material.opacity = 1;
     }
     idleBlocks.forEach(function (m) { if (m.userData.edge) m.userData.edge.visible = glowEnabled; });
   }
@@ -374,17 +422,17 @@
     g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
     return new THREE.CanvasTexture(cv);
   }
-  var auraTex = radialTex('rgba(255,220,150,0.85)', 'rgba(255,220,150,0)');
+  var auraTex = radialTex('rgba(255,205,110,0.95)', 'rgba(255,170,60,0)');
   function makeAura() {
-    var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: auraTex, transparent: true, opacity: 0.4,
+    var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: auraTex, color: 0xffd27a, transparent: true, opacity: 0.55,
       blending: THREE.AdditiveBlending, depthWrite: false }));
     sp.visible = false; scene.add(sp); return sp;
   }
   var auraMoving = makeAura(), auraTop = makeAura();
   var contactShadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1),
-    new THREE.MeshBasicMaterial({ map: radialTex('rgba(0,0,0,0.5)', 'rgba(0,0,0,0)'),
+    new THREE.MeshBasicMaterial({ map: radialTex('rgba(10,6,20,0.88)', 'rgba(10,6,20,0)'),
       transparent: true, depthWrite: false }));
-  contactShadow.rotation.x = -Math.PI / 2; contactShadow.visible = false; scene.add(contactShadow);
+  contactShadow.rotation.x = -Math.PI / 2; contactShadow.visible = false; contactShadow.renderOrder = 2; scene.add(contactShadow);
   var SPMAX = 60, spPos = new Float32Array(SPMAX * 3);
   for (var spi = 0; spi < SPMAX; spi++) {
     var sa = Math.random() * Math.PI * 2, sr = 2 + Math.random() * 2.4;
@@ -392,7 +440,7 @@
   }
   var spGeo = new THREE.BufferGeometry();
   spGeo.setAttribute('position', new THREE.BufferAttribute(spPos, 3));
-  var sparkles = new THREE.Points(spGeo, new THREE.PointsMaterial({ color: 0xffe9a8, size: 0.14,
+  var sparkles = new THREE.Points(spGeo, new THREE.PointsMaterial({ color: 0xffe9a8, size: 0.21,
     transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }));
   sparkles.frustumCulled = false; scene.add(sparkles);
   function setGlowQuality() {
@@ -408,35 +456,40 @@
     glowBurst = Math.max(0, glowBurst - dt * 2.4);
     // dynamic warm light follows tower top, breathes gently, bursts on perfect
     glowLight.position.set(0, topY + 2.2, 0);
-    glowLight.intensity = glowEnabled ? (5 + windowDarkness * 13 + pulse * 2 + glowBurst * 42) : 0;
-    if (sun.intensity < 1.6) sun.intensity = (activeTheme ? activeTheme.sunI : 1.1) + pulse * 0.04; // keep lightning flash
+    glowLight.intensity = glowEnabled ? (15 + windowDarkness * 28 + pulse * 4 + glowBurst * 65) : 0;
+    // sun + shadow frustum track the tower top so cast shadows never clip as it grows
+    var focusY = state === 'menu' ? 3.2 : Math.max(topY - 1.2, 1.2);
+    sun.position.set(8, focusY + 14, 6);
+    sun.target.position.set(0, focusY - 2.5, 0);
+    sun.target.updateMatrixWorld();
+    if (sun.intensity < 3.4) sun.intensity = (activeTheme ? activeTheme.sunI : 1.15) * 1.9 + pulse * 0.06; // keep lightning flash (3.6)
     var showAura = glowEnabled && (state === 'playing' || state === 'dropping' || state === 'menu');
     auraTop.visible = showAura && layers.length > 0;
     if (auraTop.visible) {
       var tw = layers[layers.length - 1];
       auraTop.position.set(tw.x, topY + 0.3, tw.z);
-      var as = Math.max(tw.w, tw.d) * (2.1 + pulse * 0.25 + glowBurst * 1.6);
+      var as = Math.max(tw.w, tw.d) * (3.2 + pulse * 0.35 + glowBurst * 1.8);
       auraTop.scale.set(as, as * 0.72, 1);
-      auraTop.material.opacity = 0.16 + windowDarkness * 0.2 + pulse * 0.06 + glowBurst * 0.5;
+      auraTop.material.opacity = Math.min(0.9, 0.36 + windowDarkness * 0.28 + pulse * 0.08 + glowBurst * 0.5);
     }
     auraMoving.visible = showAura && !!moving && state !== 'menu';
     if (auraMoving.visible) {
       auraMoving.position.copy(moving.mesh.position);
-      var ms = Math.max(moving.w, moving.d) * (2.0 + pulse * 0.3);
+      var ms = Math.max(moving.w, moving.d) * (3.1 + pulse * 0.4);
       auraMoving.scale.set(ms, ms * 0.72, 1);
-      auraMoving.material.opacity = 0.22 + windowDarkness * 0.22 + pulse * 0.08;
+      auraMoving.material.opacity = 0.45 + windowDarkness * 0.28 + pulse * 0.1;
     }
     contactShadow.visible = !!moving && (state === 'playing' || state === 'dropping') && layers.length > 0;
     if (contactShadow.visible) {
       contactShadow.position.set(moving.mesh.position.x, topY + 0.03, moving.mesh.position.z);
-      contactShadow.scale.set(moving.w * 1.25, moving.d * 1.25, 1);
-      contactShadow.material.opacity = state === 'dropping' ? 0.95 : 0.75;
+      contactShadow.scale.set(moving.w * 1.12, moving.d * 1.12, 1); // tighter = darker, readable blob
+      contactShadow.material.opacity = state === 'dropping' ? 1 : 0.92;
     }
     sparkles.visible = glowEnabled;
     if (sparkles.visible) {
       sparkles.position.y = topY - 1;
       sparkles.rotation.y += dt * 0.12;
-      sparkles.material.opacity = 0.3 + windowDarkness * 0.45 + pulse * 0.25;
+      sparkles.material.opacity = Math.min(1, 0.55 + windowDarkness * 0.4 + pulse * 0.3);
     }
   }
 
@@ -915,6 +968,9 @@
     renderer.setPixelRatio(q === 'low' ? 1 : q === 'high' ? Math.min(dpr, 2) : Math.min(dpr, 1.75));
     renderer.shadowMap.enabled = q !== 'low';
     sun.castShadow = q !== 'low';
+    var sm = q === 'high' ? 2048 : 1024;
+    if (sun.shadow.mapSize.x !== sm) { sun.shadow.mapSize.set(sm, sm);
+      if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
     setGlowQuality();
     scene.traverse(function (o) { if (o.material) o.material.needsUpdate = true; });
     resize();
@@ -1198,7 +1254,7 @@
     if (!scene.fog) scene.fog = new THREE.Fog(t.fog, 34, 95);
     scene.fog.color.setHex(t.fog);
     hemi.color.setHex(t.hemiSky); hemi.groundColor.setHex(t.hemiGround);
-    sun.color.setHex(t.sun); sun.intensity = t.sunI;
+    sun.color.setHex(t.sun); sun.intensity = t.sunI * 1.9; hemi.intensity = 0.5 + (t.deco.stars || t.deco.moon ? 0.14 : 0);
     if (islandMats.grass) {
       islandMats.grass.color.setHex(t.grass); islandMats.rock.color.setHex(t.rock);
       islandMats.cloud.color.setHex(t.cloud); islandMats.cloud.opacity = t.cloudO;
@@ -1804,8 +1860,8 @@
         lightningTimer -= dt;
         if (lightningTimer <= 0) {
           lightningTimer = 6 + Math.random() * 7;
-          sun.intensity = 2.4;
-          setTimeout(function () { if (activeTheme) sun.intensity = activeTheme.sunI; }, 110);
+          sun.intensity = 3.6;
+          setTimeout(function () { if (activeTheme) sun.intensity = activeTheme.sunI * 1.9; }, 110);
           tone(70, 0.5, 'sawtooth', 0.08, 0.15, 40);
         }
       }
