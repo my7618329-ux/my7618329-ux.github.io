@@ -130,6 +130,9 @@
   var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  if (THREE.SRGBColorSpace !== undefined) renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
   var scene = new THREE.Scene();
   var camera = new THREE.PerspectiveCamera(46, 1, 0.1, 220);
   var hemi = new THREE.HemisphereLight(0xcfefff, 0x7ab648, 0.95); scene.add(hemi);
@@ -138,14 +141,18 @@
   sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.camera.left = -9; sun.shadow.camera.right = 9;
   sun.shadow.camera.top = 14; sun.shadow.camera.bottom = -6;
-  sun.shadow.camera.far = 60; sun.shadow.bias = -0.0006;
+  sun.shadow.camera.far = 60; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02; sun.shadow.radius = 4;
   scene.add(sun); scene.add(sun.target);
+  // pooled warm glow light that follows the tower top (single light, cheap)
+  var glowLight = new THREE.PointLight(0xffd98a, 8, 16, 1.7);
+  glowLight.position.set(0, 4, 0); scene.add(glowLight);
+  var glowBurst = 0, windowDarkness = 0.15, glowEnabled = true;
 
   var BLOCK_H = 0.85, BASE_SIZE = 3.1, RANGE = 4.6;
   var worldGroup = new THREE.Group(); scene.add(worldGroup);
   var islandMats = {}, clouds = [], stars = null, planets = [];
 
-  function mat(color, opts) { var m = new THREE.MeshLambertMaterial({ color: color }); if (opts) for (var k in opts) m[k] = opts[k]; return m; }
+  function mat(color, opts) { var m = new THREE.MeshStandardMaterial({ color: color, roughness: 0.55, metalness: 0.06 }); if (opts) for (var k in opts) m[k] = opts[k]; return m; }
   function buildIsland() {
     while (worldGroup.children.length) worldGroup.remove(worldGroup.children[0]);
     clouds = []; planets = [];
@@ -211,6 +218,7 @@
     scene.fog = new THREE.Fog(w.fog, 34, 95);
     hemi.color.setHex(w.hemiSky); hemi.groundColor.setHex(w.hemiGround);
     sun.color.setHex(w.sun); sun.intensity = w.sunI;
+    windowDarkness = clamp(1.22 - w.sunI, 0.08, 0.9); refreshWindowGlow();
     if (islandMats.grass) {
       islandMats.grass.color.setHex(w.grass); islandMats.rock.color.setHex(w.rock);
       islandMats.cloud.color.setHex(w.cloud); islandMats.cloud.opacity = w.cloudO;
@@ -219,32 +227,79 @@
     planets.forEach(function (p) { if (p.geometry && p.geometry.type === 'SphereGeometry') p.visible = (id === 'galaxy'); });
   }
 
-  /* Block textures per skin (cached) */
-  var textureCache = {};
+  /* Block textures per skin (cached): colour map + emissive window map */
+  var textureCache = {}, sideMatCache = {}, roofMatCache = {}, edgeMatCache = {};
+  function seededRand(seed) { var x = seed % 2147483647; if (x <= 0) x += 2147483646; return function () { x = x * 16807 % 2147483647; return (x - 1) / 2147483646; }; }
   function blockTexture(skin, colorIdx, palette) {
     var key = skin.id + ':' + colorIdx + ':' + (palette ? palette.join(',') : '');
     if (textureCache[key]) return textureCache[key];
     var cols = palette || skin.colors;
     var base = cols[colorIdx % cols.length];
     var cv = document.createElement('canvas'); cv.width = cv.height = 256;
-    var g = cv.getContext('2d');
+    var ev = document.createElement('canvas'); ev.width = ev.height = 256;
+    var g = cv.getContext('2d'), e = ev.getContext('2d');
     var grad = g.createLinearGradient(0, 0, 0, 256);
-    grad.addColorStop(0, base); grad.addColorStop(1, shade(base, -28));
+    grad.addColorStop(0, shade(base, 26)); grad.addColorStop(0.45, base); grad.addColorStop(1, shade(base, -34));
     g.fillStyle = grad; g.fillRect(0, 0, 256, 256);
+    // glossy diagonal light streak
+    var streak = g.createLinearGradient(0, 0, 256, 256);
+    streak.addColorStop(0, 'rgba(255,255,255,0.20)'); streak.addColorStop(0.35, 'rgba(255,255,255,0.03)');
+    streak.addColorStop(0.6, 'rgba(255,255,255,0.12)'); streak.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = streak; g.fillRect(0, 0, 256, 256);
     g.fillStyle = skin.roof; g.fillRect(0, 0, 256, 20);                 // roof trim
+    g.fillStyle = 'rgba(255,255,255,0.5)'; g.fillRect(0, 0, 256, 4);   // top edge shine
     g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(0, 20, 256, 6);
-    g.fillStyle = 'rgba(255,255,255,0.14)'; g.fillRect(0, 0, 10, 256); // edge highlight
-    g.fillStyle = 'rgba(0,0,0,0.16)'; g.fillRect(246, 0, 10, 256);
-    // windows
+    g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(0, 0, 10, 256); // edge highlight
+    g.fillStyle = 'rgba(0,0,0,0.20)'; g.fillRect(246, 0, 10, 256);
+    e.fillStyle = '#000000'; e.fillRect(0, 0, 256, 256);
+    // windows: mixed warm yellow / white / coloured lit + a few dark
+    var rnd = seededRand(1234 + colorIdx * 977 + skin.id.length * 131);
+    var litCols = ['#ffd98a', '#fff3c4', '#ffffff', skin.win, cols[(colorIdx + 1) % cols.length]];
     for (var r = 0; r < 2; r++) for (var c = 0; c < 3; c++) {
-      var x = 34 + c * 72, y = 52 + r * 92;
-      g.fillStyle = 'rgba(0,0,0,0.28)'; roundRect(g, x - 4, y - 4, 52, 66, 8); g.fill();
-      g.fillStyle = skin.win; roundRect(g, x, y, 44, 58, 6); g.fill();
+      var x = 34 + c * 72, y = 52 + r * 92, roll = rnd();
+      var lit = roll > 0.22;
+      var wc = litCols[Math.floor(rnd() * litCols.length)];
+      g.fillStyle = 'rgba(0,0,0,0.30)'; roundRect(g, x - 4, y - 4, 52, 66, 8); g.fill();
+      g.fillStyle = lit ? wc : '#22344d'; roundRect(g, x, y, 44, 58, 6); g.fill();
       g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillRect(x + 5, y + 5, 15, 48);
       g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(x + 20, y, 4, 58); g.fillRect(x, y + 27, 44, 4);
+      if (lit) {
+        e.fillStyle = wc; roundRect(e, x, y, 44, 58, 6); e.fill();
+        e.fillStyle = 'rgba(255,255,255,0.85)'; e.fillRect(x + 5, y + 5, 15, 48);
+        e.fillStyle = 'rgba(0,0,0,0.35)'; e.fillRect(x + 20, y, 4, 58); e.fillRect(x, y + 27, 44, 4);
+      }
     }
+    // baked ambient occlusion at block bottom
+    var ao = g.createLinearGradient(0, 196, 0, 256);
+    ao.addColorStop(0, 'rgba(0,0,0,0)'); ao.addColorStop(1, 'rgba(0,0,0,0.38)');
+    g.fillStyle = ao; g.fillRect(0, 196, 256, 60);
+    var tex = new THREE.CanvasTexture(cv), etex = new THREE.CanvasTexture(ev);
+    if (THREE.SRGBColorSpace !== undefined) { tex.colorSpace = THREE.SRGBColorSpace; etex.colorSpace = THREE.SRGBColorSpace; }
+    tex.anisotropy = 4; etex.anisotropy = 4;
+    var out = { map: tex, emissiveMap: etex };
+    textureCache[key] = out; return out;
+  }
+  function roofTexture(skin) {
+    var key = 'roof:' + skin.id;
+    if (textureCache[key]) return textureCache[key];
+    var cv = document.createElement('canvas'); cv.width = cv.height = 128;
+    var g = cv.getContext('2d');
+    g.fillStyle = skin.roof; g.fillRect(0, 0, 128, 128);
+    var streak = g.createLinearGradient(0, 0, 128, 128);
+    streak.addColorStop(0, 'rgba(255,255,255,0.55)'); streak.addColorStop(0.4, 'rgba(255,255,255,0.05)');
+    streak.addColorStop(0.65, 'rgba(255,255,255,0.35)'); streak.addColorStop(1, 'rgba(0,0,0,0.14)');
+    g.fillStyle = streak; g.fillRect(0, 0, 128, 128);
+    g.strokeStyle = 'rgba(255,255,255,0.65)'; g.lineWidth = 5; g.strokeRect(3, 3, 122, 122);
     var tex = new THREE.CanvasTexture(cv);
-    tex.anisotropy = 4; textureCache[key] = tex; return tex;
+    if (THREE.SRGBColorSpace !== undefined) tex.colorSpace = THREE.SRGBColorSpace;
+    textureCache[key] = tex; return tex;
+  }
+  function windowGlowIntensity(skin) { return 0.38 + skin.glow * 0.55 + windowDarkness * 1.05; }
+  function refreshWindowGlow() {
+    for (var k in sideMatCache) {
+      var entry = sideMatCache[k];
+      entry.mat.emissiveIntensity = windowGlowIntensity(entry.skin);
+    }
   }
   function roundRect(g, x, y, w, h, r) {
     g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r);
@@ -257,19 +312,132 @@
     return 'rgb(' + r + ',' + gg + ',' + b + ')';
   }
   var blockGeo = new THREE.BoxGeometry(1, 1, 1);
+  var edgeGeo = new THREE.EdgesGeometry(blockGeo);
   function makeBlock(w, d, colorIdx, opts) {
     opts = opts || {};
     var skin = skinById(save.skin);
     var palette = opts.palette || (typeof levelPalette === 'function' ? levelPalette() : null);
     if (opts.treasure) palette = ['#ffd700'];
     if (opts.glass) palette = ['#bdf3ff'];
-    var tex = blockTexture(skin, colorIdx, palette);
-    var side = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: skin.glow * 0.55, transparent: !!(opts.ghost || opts.glass), opacity: opts.ghost ? 0.35 : opts.glass ? 0.72 : 1 });
-    var top = new THREE.MeshLambertMaterial({ color: new THREE.Color(skin.roof), emissive: new THREE.Color(skin.roof), emissiveIntensity: skin.glow * 0.3 });
+    var texs = blockTexture(skin, colorIdx, palette);
+    var sideKey = skin.id + ':' + colorIdx + ':' + (palette ? palette.join(',') : '') + ':' + (opts.ghost ? 'ghost' : opts.glass ? 'glass' : 'solid');
+    if (!sideMatCache[sideKey]) {
+      sideMatCache[sideKey] = { skin: skin, mat: new THREE.MeshStandardMaterial({
+        map: texs.map, emissive: 0xffffff, emissiveMap: texs.emissiveMap,
+        emissiveIntensity: windowGlowIntensity(skin),
+        roughness: opts.glass ? 0.08 : 0.3, metalness: 0.14,
+        transparent: !!(opts.ghost || opts.glass), opacity: opts.ghost ? 0.35 : opts.glass ? 0.72 : 1 }) };
+    }
+    var side = sideMatCache[sideKey].mat;
+    if (!roofMatCache[skin.id]) {
+      roofMatCache[skin.id] = new THREE.MeshStandardMaterial({
+        map: roofTexture(skin), color: 0xffffff,
+        emissive: new THREE.Color(skin.roof), emissiveIntensity: 0.12 + skin.glow * 0.3,
+        roughness: 0.16, metalness: 0.28 });
+    }
+    var top = roofMatCache[skin.id];
     var mesh = new THREE.Mesh(blockGeo, [side, side, top, top, side, side]);
     mesh.scale.set(w, BLOCK_H, d);
     mesh.castShadow = true; mesh.receiveShadow = true;
+    // neon edge glow (shared geometry; material cloned per block for fade)
+    var cols = palette || skin.colors;
+    var edgeCol = new THREE.Color(cols[colorIdx % cols.length]).lerp(new THREE.Color(0xffffff), 0.45);
+    var edge = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({
+      color: edgeCol, transparent: true, opacity: 0.85,
+      blending: THREE.AdditiveBlending, depthWrite: false }));
+    edge.scale.set(1.012, 1.012, 1.012);
+    mesh.add(edge); mesh.userData.edge = edge;
     return mesh;
+  }
+  // only top ~15 tower blocks + moving block show edges (perf), older fade out
+  function refreshEdges() {
+    var n = layers.length;
+    for (var i = 0; i < n; i++) {
+      var ed = layers[i].mesh.userData.edge; if (!ed) continue;
+      var age = n - 1 - i;
+      ed.visible = glowEnabled && age < 15;
+      if (ed.visible) ed.material.opacity = 0.85 * (1 - age / 16) * (0.55 + windowDarkness * 0.45);
+    }
+    if (moving && moving.mesh.userData.edge) {
+      moving.mesh.userData.edge.visible = glowEnabled;
+      moving.mesh.userData.edge.material.opacity = 0.95;
+    }
+    idleBlocks.forEach(function (m) { if (m.userData.edge) m.userData.edge.visible = glowEnabled; });
+  }
+
+  /* Magical aura sprites + contact shadow + sparkles (pooled, quality-scaled) */
+  function radialTex(inner, outer) {
+    var cv = document.createElement('canvas'); cv.width = cv.height = 128;
+    var g = cv.getContext('2d');
+    var grad = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+    grad.addColorStop(0, inner); grad.addColorStop(1, outer);
+    g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(cv);
+  }
+  var auraTex = radialTex('rgba(255,220,150,0.85)', 'rgba(255,220,150,0)');
+  function makeAura() {
+    var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: auraTex, transparent: true, opacity: 0.4,
+      blending: THREE.AdditiveBlending, depthWrite: false }));
+    sp.visible = false; scene.add(sp); return sp;
+  }
+  var auraMoving = makeAura(), auraTop = makeAura();
+  var contactShadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1),
+    new THREE.MeshBasicMaterial({ map: radialTex('rgba(0,0,0,0.5)', 'rgba(0,0,0,0)'),
+      transparent: true, depthWrite: false }));
+  contactShadow.rotation.x = -Math.PI / 2; contactShadow.visible = false; scene.add(contactShadow);
+  var SPMAX = 60, spPos = new Float32Array(SPMAX * 3);
+  for (var spi = 0; spi < SPMAX; spi++) {
+    var sa = Math.random() * Math.PI * 2, sr = 2 + Math.random() * 2.4;
+    spPos[spi * 3] = Math.cos(sa) * sr; spPos[spi * 3 + 1] = Math.random() * 7 - 2; spPos[spi * 3 + 2] = Math.sin(sa) * sr;
+  }
+  var spGeo = new THREE.BufferGeometry();
+  spGeo.setAttribute('position', new THREE.BufferAttribute(spPos, 3));
+  var sparkles = new THREE.Points(spGeo, new THREE.PointsMaterial({ color: 0xffe9a8, size: 0.14,
+    transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }));
+  sparkles.frustumCulled = false; scene.add(sparkles);
+  function setGlowQuality() {
+    glowEnabled = qualityLevel > 0;
+    glowLight.visible = glowEnabled;
+    sparkles.visible = glowEnabled;
+    if (!glowEnabled) { auraMoving.visible = false; auraTop.visible = false; }
+    if (typeof refreshEdges === 'function') refreshEdges();
+  }
+  function lightingTick(dt) {
+    var topY = layers.length * BLOCK_H;
+    var pulse = save.settings2.reducedMotion ? 0 : Math.sin(idleT * 2.4) * 0.5 + 0.5;
+    glowBurst = Math.max(0, glowBurst - dt * 2.4);
+    // dynamic warm light follows tower top, breathes gently, bursts on perfect
+    glowLight.position.set(0, topY + 2.2, 0);
+    glowLight.intensity = glowEnabled ? (5 + windowDarkness * 13 + pulse * 2 + glowBurst * 42) : 0;
+    if (sun.intensity < 1.6) sun.intensity = (activeTheme ? activeTheme.sunI : 1.1) + pulse * 0.04; // keep lightning flash
+    var showAura = glowEnabled && (state === 'playing' || state === 'dropping' || state === 'menu');
+    auraTop.visible = showAura && layers.length > 0;
+    if (auraTop.visible) {
+      var tw = layers[layers.length - 1];
+      auraTop.position.set(tw.x, topY + 0.3, tw.z);
+      var as = Math.max(tw.w, tw.d) * (2.1 + pulse * 0.25 + glowBurst * 1.6);
+      auraTop.scale.set(as, as * 0.72, 1);
+      auraTop.material.opacity = 0.16 + windowDarkness * 0.2 + pulse * 0.06 + glowBurst * 0.5;
+    }
+    auraMoving.visible = showAura && !!moving && state !== 'menu';
+    if (auraMoving.visible) {
+      auraMoving.position.copy(moving.mesh.position);
+      var ms = Math.max(moving.w, moving.d) * (2.0 + pulse * 0.3);
+      auraMoving.scale.set(ms, ms * 0.72, 1);
+      auraMoving.material.opacity = 0.22 + windowDarkness * 0.22 + pulse * 0.08;
+    }
+    contactShadow.visible = !!moving && (state === 'playing' || state === 'dropping') && layers.length > 0;
+    if (contactShadow.visible) {
+      contactShadow.position.set(moving.mesh.position.x, topY + 0.03, moving.mesh.position.z);
+      contactShadow.scale.set(moving.w * 1.25, moving.d * 1.25, 1);
+      contactShadow.material.opacity = state === 'dropping' ? 0.95 : 0.75;
+    }
+    sparkles.visible = glowEnabled;
+    if (sparkles.visible) {
+      sparkles.position.y = topY - 1;
+      sparkles.rotation.y += dt * 0.12;
+      sparkles.material.opacity = 0.3 + windowDarkness * 0.45 + pulse * 0.25;
+    }
   }
 
   /* Particles (pooled) */
@@ -331,6 +499,7 @@
     scene.add(mesh);
     moving = { mesh: mesh, w: top.w, d: top.d };
     moveDir = 1;
+    refreshEdges();
   }
   function currentSpeed() {
     var base = (mode === 'level' || mode === 'hard' || mode === 'perfect' || mode === 'time') ? levelSpeed(currentLevel) : 2.4;
@@ -393,6 +562,7 @@
       if (grow > 0) { if (axis === 'x') newW += grow; else newD += grow; }
       moving.mesh.position[axis] = prev;
       glowRing(nx, y + BLOCK_H / 2, nz, Math.max(newW, newD) * 0.85);
+      glowBurst = 1; // perfect-placement light burst (decays in lightingTick)
       burst(nx, y + BLOCK_H / 2, nz, 26 + combo * 4, 0xffd166, 1.1);
       sfx.perfect(combo); vibrate(35);
       showCombo();
@@ -412,10 +582,7 @@
       falling.push({ mesh: cutMesh, vx: axis === 'x' ? sign * 1.5 : 0, vz: axis === 'z' ? sign * 1.5 : 0, vy: 0.4, rx: sign * 2.6, rz: sign * 1.6, life: 2.0 });
       burst(nx, y + BLOCK_H / 2, nz, 10, 0xffffff, 0.7);
       if (cutSize > 0.75) { // damage flash / crack effect
-        var dmgMesh = moving.mesh;
-        dmgMesh.material.forEach(function (mm) { if (mm.emissive) { mm.emissive.setHex(0x331111); } });
-        burst(nx, y, nz, 18, 0x8a6a52, 0.9);
-        setTimeout(function () { dmgMesh.material.forEach(function (mm) { if (mm.emissive) mm.emissive.setHex(0xffffff); }); }, 450);
+        burst(nx, y, nz, 18, 0x8a6a52, 0.9); // damage debris (materials are shared, no emissive mutation)
       }
       sfx.thud(); vibrate(18);
     }
@@ -437,6 +604,7 @@
     if (typeof checkRunEnd === 'function' && checkRunEnd()) return;
     if ((mode === 'level' || mode === 'hard') && height >= levelTarget(currentLevel)) { levelComplete(); return; }
     spawnMoving();
+    refreshEdges();
     state = 'playing';
   }
   function earnCoins(n, fly) {
@@ -747,6 +915,7 @@
     renderer.setPixelRatio(q === 'low' ? 1 : q === 'high' ? Math.min(dpr, 2) : Math.min(dpr, 1.75));
     renderer.shadowMap.enabled = q !== 'low';
     sun.castShadow = q !== 'low';
+    setGlowQuality();
     scene.traverse(function (o) { if (o.material) o.material.needsUpdate = true; });
     resize();
   }
@@ -806,7 +975,7 @@
     if (typeof topper !== 'undefined' && topper) topper.visible = false;
     if (typeof applyLevelTheme === 'function') applyLevelTheme(save.level, false);
     $('hud').classList.add('hidden'); hideCombo();
-    clearTower(); addBase(); spawnIdleTower();
+    clearTower(); addBase(); spawnIdleTower(); refreshEdges();
     camTargetY = 3.2;
     showScreen('screen-menu');
   }
@@ -904,10 +1073,10 @@
         var fps = fpsN / fpsAcc;
         if (fps < 34 && qualityLevel > 0) {
           qualityLevel = 0;
-          renderer.setPixelRatio(1); sun.castShadow = false;
+          renderer.setPixelRatio(1); sun.castShadow = false; setGlowQuality();
         } else if (fps > 55 && qualityLevel === 0) {
           qualityLevel = 1;
-          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75)); sun.castShadow = true;
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75)); sun.castShadow = true; setGlowQuality();
         }
         fpsAcc = 0; fpsN = 0; fpsTimer = 0;
       }
@@ -975,6 +1144,7 @@
     camera.lookAt(0, camY - 0.4, 0);
     sun.position.set(9, camY + 15, 7);
     sun.target.position.set(0, camY - 2, 0);
+    lightingTick(dt);
     renderer.render(scene, camera);
   }
 
@@ -1034,6 +1204,10 @@
       islandMats.cloud.color.setHex(t.cloud); islandMats.cloud.opacity = t.cloudO;
       if (islandMats.leaf) { islandMats.leaf.color.setHex(t.leaf); islandMats.leaf2.color.setHex(t.leaf); }
     }
+    windowDarkness = clamp(1.22 - t.sunI, 0.08, 0.85) + (t.deco.stars || t.deco.moon ? 0.15 : 0);
+    windowDarkness = clamp(windowDarkness, 0, 1);
+    refreshWindowGlow(); refreshEdges();
+    if (t.palette && t.palette[0]) glowLight.color.set(t.palette[0]).lerp(new THREE.Color(0xffd98a), 0.55);
     if (stars) stars.material.opacity = t.deco.stars ? 0.95 : 0;
     planets.forEach(function (p) { if (p.geometry && p.geometry.type === 'SphereGeometry') p.visible = !!t.deco.planets; });
     if (extras.moon) extras.moon.visible = !!t.deco.moon;
@@ -1082,7 +1256,7 @@
     var sunBall = new THREE.Mesh(new THREE.SphereGeometry(3, 20, 16), mat(0xffd93d, { emissive: 0xffb020, emissiveIntensity: 0.9 }));
     sunBall.position.set(26, 18, -40); sunBall.visible = false; worldGroup.add(sunBall); extras.sunBall = sunBall;
     var water = new THREE.Mesh(new THREE.CircleGeometry(30, 36),
-      new THREE.MeshLambertMaterial({ color: 0x1a9ec4, transparent: true, opacity: 0.55 }));
+      new THREE.MeshStandardMaterial({ color: 0x1a9ec4, transparent: true, opacity: 0.55, roughness: 0.12, metalness: 0.2 }));
     water.rotation.x = -Math.PI / 2; water.position.y = -5.4; water.visible = false; worldGroup.add(water); extras.water = water;
     var wfTexCv = document.createElement('canvas'); wfTexCv.width = 64; wfTexCv.height = 256;
     var wg = wfTexCv.getContext('2d'); wg.fillStyle = 'rgba(180,230,255,0.85)';
