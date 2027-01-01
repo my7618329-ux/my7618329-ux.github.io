@@ -135,19 +135,21 @@
   renderer.toneMappingExposure = 1.24;
   var scene = new THREE.Scene();
   var camera = new THREE.PerspectiveCamera(46, 1, 0.1, 220);
-  var hemi = new THREE.HemisphereLight(0xcfefff, 0x7ab648, 0.52); // low ambient so sun shadows read clearly scene.add(hemi);
+  var hemi = new THREE.HemisphereLight(0xcfefff, 0x7ab648, 0.52); // low ambient so sun shadows read clearly
+  scene.add(hemi);
   var sun = new THREE.DirectionalLight(0xfff3d6, 2.15); // strong key light vs low hemi = visible cast shadows
   sun.position.set(9, 16, 7); sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024); // 2048 on High (applyQuality), off on Low
   // tight symmetric frustum around the tower top (sun follows it in lightingTick):
   // the old wide/asymmetric box spread 1024px over ~20 units and blurred shadows away
-  sun.shadow.camera.left = -7.5; sun.shadow.camera.right = 7.5;
-  sun.shadow.camera.top = 7.5; sun.shadow.camera.bottom = -7.5;
-  sun.shadow.camera.near = 1; sun.shadow.camera.far = 45;
+  sun.shadow.camera.left = -8.5; sun.shadow.camera.right = 8.5;
+  sun.shadow.camera.top = 8.5; sun.shadow.camera.bottom = -8.5;
+  sun.shadow.camera.near = 1; sun.shadow.camera.far = 60;
+  sun.shadow.camera.updateProjectionMatrix(); // required after changing ortho bounds
   sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.015; sun.shadow.radius = 2;
   scene.add(sun); scene.add(sun.target);
   // pooled warm glow light that follows the tower top (single light, cheap)
-  var glowLight = new THREE.PointLight(0xffc46b, 16, 22, 1.35);
+  var glowLight = new THREE.PointLight(0xffc46b, 4, 18, 1.6);
   glowLight.position.set(0, 4, 0); scene.add(glowLight);
   var glowBurst = 0, windowDarkness = 0.15, glowEnabled = true;
 
@@ -257,31 +259,28 @@
     e.fillStyle = '#000000'; e.fillRect(0, 0, 256, 256);
     // windows: mixed warm yellow / white / coloured lit + a few dark
     var rnd = seededRand(1234 + colorIdx * 977 + skin.id.length * 131);
-    var litCols = ['#ffb020', '#ffcf3f', '#ff9d2e', '#fff7d6', '#38e8ff', skin.win]; // saturated amber/white/cyan, visible in daylight
+    var litCols = ['#ff9d1a', '#ffb020', '#ff8a00', '#ffd166', '#1fc8e8', skin.win]; // saturated amber/cyan, no near-white (blew out to ovals)
     for (var r = 0; r < 2; r++) for (var c = 0; c < 3; c++) {
       var x = 34 + c * 72, y = 52 + r * 92, roll = rnd();
       var lit = roll > 0.12;
       var wc = litCols[Math.floor(rnd() * litCols.length)];
       if (lit) { // warm halo baked around the window (colour + emissive maps)
-        var halo = g.createRadialGradient(x + 22, y + 29, 4, x + 22, y + 29, 52);
-        halo.addColorStop(0, 'rgba(255,190,80,0.55)'); halo.addColorStop(1, 'rgba(255,190,80,0)');
-        g.fillStyle = halo; g.fillRect(x - 30, y - 24, 104, 106);
-        var ehalo = e.createRadialGradient(x + 22, y + 29, 4, x + 22, y + 29, 54);
-        ehalo.addColorStop(0, wc); ehalo.addColorStop(0.55, 'rgba(255,170,60,0.45)'); ehalo.addColorStop(1, 'rgba(0,0,0,0)');
-        e.fillStyle = ehalo; e.fillRect(x - 32, y - 26, 108, 110);
+        var halo = g.createRadialGradient(x + 22, y + 29, 6, x + 22, y + 29, 34); // tight halo: old r=52 halos merged into white ovals
+        halo.addColorStop(0, 'rgba(255,170,50,0.28)'); halo.addColorStop(1, 'rgba(255,170,50,0)');
+        g.fillStyle = halo; g.fillRect(x - 14, y - 8, 72, 74);
       }
       g.fillStyle = 'rgba(0,0,0,0.30)'; roundRect(g, x - 4, y - 4, 52, 66, 8); g.fill();
       g.fillStyle = lit ? wc : '#22344d'; roundRect(g, x, y, 44, 58, 6); g.fill();
       if (lit) { var core = g.createLinearGradient(x, y, x, y + 58);
-        core.addColorStop(0, 'rgba(255,255,240,0.95)'); core.addColorStop(0.5, 'rgba(255,230,160,0.35)'); core.addColorStop(1, 'rgba(255,160,40,0.15)');
+        core.addColorStop(0, 'rgba(255,214,120,0.55)'); core.addColorStop(0.5, 'rgba(255,180,60,0.18)'); core.addColorStop(1, 'rgba(255,140,20,0.08)');
         g.fillStyle = core; roundRect(g, x + 3, y + 3, 38, 52, 5); g.fill(); }
-      g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillRect(x + 5, y + 5, 15, 48);
+      g.fillStyle = 'rgba(255,255,255,0.20)'; g.fillRect(x + 5, y + 5, 8, 48);
       g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(x + 20, y, 4, 58); g.fillRect(x, y + 27, 44, 4);
       if (lit) {
-        e.shadowColor = wc; e.shadowBlur = 22; // emissive bloom baked into the map
-        e.fillStyle = wc; roundRect(e, x, y, 44, 58, 6); e.fill(); e.fill();
+        e.shadowColor = wc; e.shadowBlur = 7; // small crisp bloom only, single fill
+        e.fillStyle = wc; roundRect(e, x, y, 44, 58, 6); e.fill();
         e.shadowBlur = 0;
-        e.fillStyle = '#fffbe8'; roundRect(e, x + 6, y + 6, 32, 46, 5); e.fill();
+        e.fillStyle = shade(wc, 38); roundRect(e, x + 7, y + 7, 30, 44, 5); e.fill(); // saturated lighter core, never white
         e.fillStyle = 'rgba(0,0,0,0.30)'; e.fillRect(x + 20, y, 4, 58); e.fillRect(x, y + 27, 44, 4);
       }
     }
@@ -315,7 +314,7 @@
     if (THREE.SRGBColorSpace !== undefined) tex.colorSpace = THREE.SRGBColorSpace;
     textureCache[key] = tex; return tex;
   }
-  function windowGlowIntensity(skin) { return 1.05 + skin.glow * 0.85 + windowDarkness * 1.6; } // ~1.2 by day, ~2.6 at night
+  function windowGlowIntensity(skin) { return 0.58 + skin.glow * 0.4 + windowDarkness * 1.75; } // ~0.85 day (crisp warm), ~2.2 night
   function refreshWindowGlow() {
     for (var k in sideMatCache) {
       var entry = sideMatCache[k];
@@ -339,7 +338,7 @@
   function neonEdgeGeo(w, d) {
     var key = Math.round(w * 20) + 'x' + Math.round(d * 20);
     if (edgeGeoCache[key]) return edgeGeoCache[key];
-    var t = 0.06, tx = t / Math.max(w, 0.2), tz = t / Math.max(d, 0.2), ty = t / BLOCK_H;
+    var t = 0.09, tx = t / Math.max(w, 0.2), tz = t / Math.max(d, 0.2), ty = t / BLOCK_H;
     var specs = [];
     [0.5, -0.5].forEach(function (zz) { specs.push([1.02, ty, tz, 0, 0.5, zz]); specs.push([1.02, ty, tz, 0, -0.5, zz]); });
     [0.5, -0.5].forEach(function (xx) { specs.push([tx, ty, 1.02, xx, 0.5, 0]); specs.push([tx, ty, 1.02, xx, -0.5, 0]); });
@@ -388,12 +387,12 @@
     // neon edge glow strips (material cloned per block for age fade)
     var cols = palette || skin.colors;
     var edgeCol = new THREE.Color(cols[colorIdx % cols.length]);
-    if (edgeCol.getHSL({}).l < 0.35) edgeCol.lerp(new THREE.Color(0x38e8ff), 0.55); // dark palettes get cyan neon
-    else edgeCol.lerp(new THREE.Color(0xffffff), 0.18);
+    var hsl = edgeCol.getHSL({});
+    if (hsl.s < 0.25) edgeCol.set(0x00c2ff); // white/grey palettes get cyan neon
+    else edgeCol.setHSL(hsl.h, Math.max(hsl.s, 0.9), clamp(hsl.l, 0.42, 0.58)); // saturated palette hue, never lerped to white
     var edge = new THREE.Mesh(neonEdgeGeo(w, d), new THREE.MeshBasicMaterial({
-      color: edgeCol, transparent: true, opacity: 1,
-      blending: THREE.AdditiveBlending, depthWrite: false }));
-    edge.renderOrder = 3;
+      color: edgeCol, transparent: true, opacity: 1, depthWrite: false })); // normal blending: additive turned rims white against sky
+    edge.renderOrder = 4;
     mesh.add(edge); mesh.userData.edge = edge;
     return mesh;
   }
@@ -422,10 +421,21 @@
     g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
     return new THREE.CanvasTexture(cv);
   }
-  var auraTex = radialTex('rgba(255,205,110,0.95)', 'rgba(255,170,60,0)');
+  var auraTex = (function () { // ring profile: transparent centre (block stays crisp), warm band around it
+    var cv = document.createElement('canvas'); cv.width = cv.height = 128;
+    var g = cv.getContext('2d');
+    var grad = g.createRadialGradient(64, 64, 8, 64, 64, 64);
+    grad.addColorStop(0, 'rgba(255,160,30,0)');
+    grad.addColorStop(0.42, 'rgba(255,150,25,0.55)');
+    grad.addColorStop(0.68, 'rgba(255,120,10,0.28)');
+    grad.addColorStop(1, 'rgba(255,110,0,0)');
+    g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(cv);
+  })();
   function makeAura() {
-    var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: auraTex, color: 0xffd27a, transparent: true, opacity: 0.55,
-      blending: THREE.AdditiveBlending, depthWrite: false }));
+    var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: auraTex, color: 0xffffff, transparent: true, opacity: 0.85,
+      depthWrite: false, depthTest: false })); // normal blending + no depth test: additive pale gold was invisible vs bright sky and centre was occluded by the block
+    sp.renderOrder = 8;
     sp.visible = false; scene.add(sp); return sp;
   }
   var auraMoving = makeAura(), auraTop = makeAura();
@@ -456,7 +466,7 @@
     glowBurst = Math.max(0, glowBurst - dt * 2.4);
     // dynamic warm light follows tower top, breathes gently, bursts on perfect
     glowLight.position.set(0, topY + 2.2, 0);
-    glowLight.intensity = glowEnabled ? (15 + windowDarkness * 28 + pulse * 4 + glowBurst * 65) : 0;
+    glowLight.intensity = glowEnabled ? (3 + windowDarkness * 26 + pulse * 1.2 + glowBurst * 40) : 0; // low by day: a strong shadowless point light was washing out sun shadows
     // sun + shadow frustum track the tower top so cast shadows never clip as it grows
     var focusY = state === 'menu' ? 3.2 : Math.max(topY - 1.2, 1.2);
     sun.position.set(8, focusY + 14, 6);
@@ -470,19 +480,23 @@
       auraTop.position.set(tw.x, topY + 0.3, tw.z);
       var as = Math.max(tw.w, tw.d) * (3.2 + pulse * 0.35 + glowBurst * 1.8);
       auraTop.scale.set(as, as * 0.72, 1);
-      auraTop.material.opacity = Math.min(0.9, 0.36 + windowDarkness * 0.28 + pulse * 0.08 + glowBurst * 0.5);
+      auraTop.material.opacity = Math.min(1, 0.75 + windowDarkness * 0.2 + pulse * 0.1 + glowBurst * 0.4);
     }
     auraMoving.visible = showAura && !!moving && state !== 'menu';
     if (auraMoving.visible) {
       auraMoving.position.copy(moving.mesh.position);
       var ms = Math.max(moving.w, moving.d) * (3.1 + pulse * 0.4);
       auraMoving.scale.set(ms, ms * 0.72, 1);
-      auraMoving.material.opacity = 0.45 + windowDarkness * 0.28 + pulse * 0.1;
+      auraMoving.material.opacity = 0.9 + windowDarkness * 0.1 + pulse * 0.1;
     }
     contactShadow.visible = !!moving && (state === 'playing' || state === 'dropping') && layers.length > 0;
     if (contactShadow.visible) {
-      contactShadow.position.set(moving.mesh.position.x, topY + 0.03, moving.mesh.position.z);
-      contactShadow.scale.set(moving.w * 1.12, moving.d * 1.12, 1); // tighter = darker, readable blob
+      var topL = layers[layers.length - 1];
+      // project onto the tower-top surface, clamped inside it (unclamped blob floated in mid-air past the edge)
+      contactShadow.position.set(
+        clamp(moving.mesh.position.x, topL.x - topL.w / 2 + 0.3, topL.x + topL.w / 2 - 0.3), topY + 0.03,
+        clamp(moving.mesh.position.z, topL.z - topL.d / 2 + 0.3, topL.z + topL.d / 2 - 0.3));
+      contactShadow.scale.set(Math.min(moving.w, topL.w) * 1.05, Math.min(moving.d, topL.d) * 1.05, 1);
       contactShadow.material.opacity = state === 'dropping' ? 1 : 0.92;
     }
     sparkles.visible = glowEnabled;
